@@ -14,11 +14,16 @@ namespace SprawlWerk;
 /// </summary>
 public readonly record struct ModelPlacement(string Model, float Rotation = 0f, Vector3 Offset = default, float Scale = 1f, float Fit = 0f, float Stretch = 1f);
 
+/// <summary>One tree on a tile: where from the tile's centre, how big, pointed or round, and which of the crown greens.</summary>
+public readonly record struct TreePlacement(Vector3 Offset, float Scale, bool Pointed, int Green);
+
 /// <summary>
 /// The one place that decides what a tile looks like in the 3D view. Today it
 /// reads <see cref="TileKind"/>; when tiles carry content type ids instead, only
 /// this class changes. Zones are not here: they are flat lots tinted from
-/// <see cref="Palette"/> until buildings grow on them.
+/// <see cref="Palette"/> until buildings grow on them. Trees are here
+/// (<see cref="Trees"/>), placed from a hash of the tile's position: view-side
+/// scenery, never the simulation's randomness.
 ///
 /// Roads and power lines look at their four neighbours: a road picks a
 /// straight, bend, T, crossroad or dead-end piece; a pole turns to run along
@@ -59,6 +64,9 @@ public static class TileModels
         return new ModelPlacement(model, turn, Fit: 0.82f);
     }
 
+    /// <summary>True for the road pieces, whose surface the view recolours to the road tone.</summary>
+    public static bool IsRoadPiece(string model) => model is RoadStraight or RoadBend or RoadT or RoadCross or RoadEnd;
+
     /// <summary>True for tiles drawn as a flat tinted lot rather than models.</summary>
     public static bool IsLot(TileKind kind) => kind is TileKind.Residential or TileKind.Commercial or TileKind.Industrial;
 
@@ -92,6 +100,61 @@ public static class TileModels
                 into.Add(new ModelPlacement(PlantChimney, Offset: new Vector3(0.22f, 0, 0.22f), Scale: 0.45f));
                 break;
         }
+    }
+
+    /// <summary>
+    /// The trees on tile (x, y): a scatter on open, unzoned land (thicker in
+    /// patches, so it reads as copses and meadows) and now and then one in the
+    /// back corner of a house's yard. Chosen only from the tile's position, so
+    /// a tile always grows the same trees and they go when it is built on.
+    /// </summary>
+    public static void Trees(CityMap map, int x, int y, bool yardTree, List<TreePlacement> into)
+    {
+        var kind = map[x, y].Kind;
+        if (kind == TileKind.Empty)
+        {
+            if (WaterLayer.IsBeach(map, x, y)) return; // sand, not woodland
+            // Patchiness: a smooth blend of coarse per-block values.
+            float density = Mathf.Lerp(-0.3f, 0.6f, Smooth(x / 5f, y / 5f));
+            if (Unit(Hash(x, y, 0)) >= density) return;
+            int count = 1 + (int)(Hash(x, y, 1) % 2);
+            for (int k = 0; k < count; k++)
+            {
+                uint h = Hash(x, y, 10 + k);
+                var at = new Vector3(Unit(h) - 0.5f, 0, Unit(h >> 8 ^ h * 31u) - 0.5f) * 0.72f;
+                into.Add(new TreePlacement(at, 0.75f + 0.5f * Unit(Hash(x, y, 20 + k)), Hash(x, y, 30 + k) % 5 == 0, (int)(Hash(x, y, 40 + k) % 4)));
+            }
+        }
+        else if (yardTree && kind == TileKind.Residential && Hash(x, y, 2) % 3 == 0)
+        {
+            // The back corner: away from the road the house faces, to one side.
+            var front = IsRoad(map, x, y + 1) ? new Vector3(0, 0, 1) : IsRoad(map, x + 1, y) ? new Vector3(1, 0, 0)
+                      : IsRoad(map, x, y - 1) ? new Vector3(0, 0, -1) : IsRoad(map, x - 1, y) ? new Vector3(-1, 0, 0) : new Vector3(0, 0, 1);
+            var side = new Vector3(front.Z, 0, -front.X) * (Hash(x, y, 3) % 2 == 0 ? 1 : -1);
+            into.Add(new TreePlacement((side - front) * 0.4f, 0.6f, false, (int)(Hash(x, y, 4) % 4)));
+        }
+    }
+
+    private static uint Hash(int x, int y, int k)
+    {
+        uint h = (uint)x * 0x8da6b343u ^ (uint)y * 0xd8163841u ^ (uint)k * 0xcb1ab31fu;
+        h ^= h >> 13;
+        h *= 0x5bd1e995u;
+        h ^= h >> 15;
+        return h;
+    }
+
+    private static float Unit(uint h) => (h & 0xffffff) / 16777216f;
+
+    private static float Smooth(float x, float y)
+    {
+        int ix = Mathf.FloorToInt(x), iy = Mathf.FloorToInt(y);
+        float fx = x - ix, fy = y - iy;
+        fx = fx * fx * (3 - 2 * fx);
+        fy = fy * fy * (3 - 2 * fy);
+        float a = Unit(Hash(ix, iy, 99)), b = Unit(Hash(ix + 1, iy, 99));
+        float c = Unit(Hash(ix, iy + 1, 99)), d = Unit(Hash(ix + 1, iy + 1, 99));
+        return Mathf.Lerp(Mathf.Lerp(a, b, fx), Mathf.Lerp(c, d, fx), fy);
     }
 
     private static bool IsRoad(CityMap map, int x, int y) =>

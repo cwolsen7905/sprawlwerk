@@ -50,9 +50,9 @@ the city cannot pay), and Escape cancels. With the query tool, click a tile
 to see why it is or is not growing; zones without power are drawn dim.
 
 Move the camera with `WASD` or the arrow keys, or drag the ground with the
-right mouse button (or the left, with the query tool); the wheel or `+` and
-`-` zoom; `,` and `.` or a middle-drag rotate (dragging up and down also
-tilts). The top bar shows the date, treasury, last month's net and
+right or middle mouse button (or the left, with the query tool); the wheel or
+`+` and `-` zoom; `,` and `.` turn the view a quarter turn. A faint tile grid
+shows while a build tool is picked; `G` keeps it on. The top bar shows the date, treasury, last month's net and
 population, with Budget (tax sliders and upkeep; pauses the city) and Save
 (an autosave row and three slots); the logo opens the menu (also `Escape`),
 which holds Save and the volume sliders. The bottom bar shows R/C/I demand
@@ -63,7 +63,10 @@ window height; the 3D view always renders at full resolution.
 
 To skip the title menu while developing: `godot --path game -- --new-city`
 (an empty city) or `-- --demo-city` (a small demo town); add `--open-budget`,
-`--open-saves`, `--open-zones` or `--inspect=x,y` to start with that open.
+`--open-saves`, `--open-zones` or `--inspect=x,y` to start with that open,
+`--camera-zoom=Z` or `--camera-turns=N` to start with that view, or
+`--pick-test` to check that clicks land on the right tile at every heading
+and several zooms (the result is printed).
 
 ## What works today
 
@@ -90,9 +93,10 @@ To skip the title menu while developing: `godot --path game -- --new-city`
 - Versioned JSON saves, written atomically; monthly autosave and Continue on the title menu; a loaded city continues exactly as the saved one would
 - A calendar derived from ticks, pause and three speeds
 - A 3D view in Godot: low-poly roads that join into bends, junctions and dead
-  ends, power poles, a power plant, zones as tinted lots; sun, soft shadows and
-  ambient occlusion; a camera that pans, zooms, rotates and tilts; tile picking
-  with a live drag preview
+  ends, power poles, a power plant, trees; zones as softly tinted, patterned
+  lots that turn into yards once built; abandoned buildings drained of colour;
+  a warm sun with soft shadows; an orthographic isometric camera that pans,
+  zooms and turns in quarter turns; tile picking with a live drag preview
 - The build toolbar, top and status bars, and a flat 2D debug view (F3)
 - Music, city ambience and sound effects, with volume sliders on the pause menu
 

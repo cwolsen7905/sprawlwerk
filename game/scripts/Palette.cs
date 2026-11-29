@@ -14,21 +14,55 @@ public static class Palette
 {
     public static readonly Color Ground = new("26302a");
 
-    // The 3D world. Sky, sun and grass follow the low-poly style test; the
-    // zone hues stay the same as the 2D view's so the two views agree.
-    public static readonly Color Grass = new("7da35a");
-    public static readonly Color GrassOutside = new("5f8445");
-    public static readonly Color GridLine = new("2f4a24");
-    public static readonly Color SkyTop = new("6f9fd8");
-    public static readonly Color SkyHorizon = new("d9e6f2");
-    public static readonly Color Sunlight = new("fff2df");
+    // The 3D world. Terrain, road and abandoned tones are the design's map
+    // tokens (map-*); anything that draws ground (lots, shores, data maps)
+    // should start from Grass so the world stays one colour.
 
     /// <summary>Open water and the beaches beside it (map-water, map-sand in the UI design).</summary>
     public static readonly Color Water = new("4a97bc");
     public static readonly Color Sand = new("e2d2a0");
 
-    /// <summary>A zone's flat lot in the 3D view.</summary>
-    public static Color Lot(TileKind kind) => For(kind).Darkened(0.2f);
+    /// <summary>Terrain: open land (token map-grass). The one ground colour.</summary>
+    public static readonly Color Grass = new("8db55c");
+    /// <summary>Land past the map's edge: the same grass, a little darker.</summary>
+    public static readonly Color GrassOutside = new("7a9e50");
+    /// <summary>The faint tile grid shown while a build tool is active (or G is on).</summary>
+    public static readonly Color GridLine = new("4f6e33");
+    /// <summary>Road surface (token map-road).</summary>
+    public static readonly Color Road = new("5f5b56");
+    /// <summary>Kerbs and pavements beside roads.</summary>
+    public static readonly Color Pavement = new("d3cdc0");
+    /// <summary>Abandoned walls (token map-abandoned) and roofs.</summary>
+    public static readonly Color AbandonedWalls = new("a39b8e");
+    public static readonly Color AbandonedRoof = new("857d71");
+    /// <summary>Weeds on abandoned lots.</summary>
+    public static readonly Color Weeds = new("7e8a4e");
+    /// <summary>Tree crowns (one picked per tree) and trunks.</summary>
+    public static readonly Color[] TreeCrowns = [new("4f8a3c"), new("5d9a45"), new("44793a"), new("6aa14c")];
+    public static readonly Color TreeTrunk = new("7a5a3e");
+    public static readonly Color SkyTop = new("8fb6de");
+    public static readonly Color SkyHorizon = new("e9eee6");
+    public static readonly Color Sunlight = new("fff1da");
+
+    /// <summary>
+    /// A zone's lot tint in the 3D world: the interface's zone tokens (Okabe-Ito
+    /// green, blue, orange), which also differ in lightness. The lot shader adds a
+    /// pattern per zone as well, so zones never rely on hue alone.
+    /// </summary>
+    public static Color ZoneTint(TileKind kind) => kind switch
+    {
+        TileKind.Residential => Ui.ZoneR,
+        TileKind.Commercial => Ui.ZoneC,
+        _ => Ui.ZoneI,
+    };
+
+    /// <summary>The planted or paved ground of a built lot: lawns, forecourts, concrete yards.</summary>
+    public static Color Yard(TileKind kind) => kind switch
+    {
+        TileKind.Residential => new Color("bfcf92"),
+        TileKind.Commercial => new Color("d6d2c8"),
+        _ => new Color("cbc2ae"),
+    };
 
     /// <summary>Zones without power are drawn dim, in both views: the first piece of feedback.</summary>
     public static Color Unpowered(Color color) => color.Darkened(0.55f);

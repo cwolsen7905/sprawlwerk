@@ -3,36 +3,45 @@ using Godot;
 namespace SprawlWerk;
 
 /// <summary>
-/// The 3D view's camera: a pivot on the ground that pans, a boom whose length
-/// is the zoom and whose angle is the pitch, and a free yaw. The field of view
-/// narrows as the camera pulls back, so the whole city reads almost like the
-/// classic isometric view while the street level keeps some perspective.
+/// The 3D view's camera: an orthographic isometric view. A pivot on the ground
+/// pans; the camera looks down at it from a fixed pitch (<see cref="Pitch"/>,
+/// about 30 degrees) along one of four diagonal headings (yaw 45 + 90k degrees).
+/// Zoom is a scale: 1 shows tiles about as large as the design's mock-ups,
+/// <see cref="MaxZoom"/> is close in. Zooming out stops at <see cref="MinZoom"/>
+/// or once the whole map fills about three quarters of the view, whichever
+/// comes first (<see cref="ZoomFloor"/>), so a small map never shrinks to a speck.
 ///
 /// Input (only while <see cref="Enabled"/>): WASD or the arrow keys pan relative
-/// to the view, right-drag drags the ground (left-drag too while
+/// to the view, right- or middle-drag drags the ground (left-drag too while
 /// <see cref="LeftDragPans"/> says so: the query tool), the wheel zooms toward
-/// the cursor, + and - zoom at the middle of the view, comma and period or
-/// middle-drag rotate (Q is the query tool), middle-drag up and down also tilts.
-/// The pivot stays on the map and the pitch stays between a low angle and straight down.
+/// the cursor, + and - zoom at the middle of the view, comma and period turn the
+/// view a quarter turn (Q is the query tool). A turn eases over a fraction of a
+/// second; picking stays exact throughout because it always casts through the
+/// camera as it is drawn this frame.
+///
+/// Developer flags, for captures: <c>--camera-zoom=Z</c> and <c>--camera-turns=N</c>
+/// set the starting zoom and quarter turns.
 /// </summary>
 public partial class CameraRig : Node3D
 {
-    private const float MinDistance = 4f;
-    private const float MaxDistance = 70f;
-    private const float MinPitch = 20f;
-    private const float MaxPitch = 85f;
-    private const float NearFov = 55f;
-    private const float FarFov = 28f;
-    private const float KeyPanSpeed = 0.9f;  // boom lengths per second
-    private const float KeyTurnSpeed = 90f;  // degrees per second
+    public const float MinZoom = 0.35f;
+    public const float MaxZoom = 2.4f;
+    public const float DefaultZoom = 1.6f;
+    public const float Pitch = 30f;
+    private const float BaseYaw = 45f;
+    private const float ViewHeightAtZoom1 = 24f; // world units across the screen's height at zoom 1
+    private const float KeyPanSpeed = 0.9f;      // screen heights per second
+    private const float TurnSeconds = 0.28f;
     private const float ZoomStep = 1.15f;
 
     private Camera3D _camera = null!;
     private Vector3 _pivot;
-    private float _yaw = 45f;
-    private float _pitch = 45f;
-    private float _distance = 30f;
+    private int _turns;          // quarter turns from the default heading
+    private float _yaw = BaseYaw; // as drawn; eases toward the target heading
+    private float _zoom = DefaultZoom;
     private Vector2 _mapSize = new(32, 32);
+    private float? _startZoom;
+    private int _startTurns;
 
     /// <summary>False while a menu is up or the 2D debug view is shown.</summary>
     public bool Enabled { get; set; } = true;
@@ -45,24 +54,42 @@ public partial class CameraRig : Node3D
 
     public Camera3D Camera => _camera;
 
+    /// <summary>The view's heading in quarter turns (0..3).</summary>
+    public int Turns => ((_turns % 4) + 4) % 4;
+
+    public float Zoom => _zoom;
+
     public override void _Ready()
     {
-        _camera = new Camera3D { Near = 0.1f, Far = 400f };
+        _camera = new Camera3D
+        {
+            Projection = Camera3D.ProjectionType.Orthogonal,
+            Near = 0.5f,
+        };
         AddChild(_camera);
+        foreach (var arg in OS.GetCmdlineUserArgs())
+        {
+            if (arg.StartsWith("--camera-zoom=") && float.TryParse(arg[14..], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float z))
+                _startZoom = Mathf.Clamp(z, MinZoom, MaxZoom);
+            if (arg.StartsWith("--camera-turns=") && int.TryParse(arg[15..], out int t)) _startTurns = t;
+        }
         Place();
     }
 
-    /// <summary>
-    /// Look at the middle of a map of this many tiles from the default height,
-    /// or, given a focus tile (a city's centre), closer in on that.
-    /// </summary>
-    public void Frame(int width, int height, Vector2? focus = null)
+    /// <summary>Look at <paramref name="focus"/> on a map of this many tiles, at the default zoom and heading.</summary>
+    public void Frame(int width, int height, Vector2 focus)
     {
         _mapSize = new Vector2(width, height);
-        _pivot = focus is { } f ? new Vector3(f.X, 0, f.Y) : new Vector3(width / 2f, 0, height / 2f);
-        _yaw = 45f;
-        _pitch = 45f;
-        _distance = Mathf.Max(width, height) * (focus is null ? 0.9f : 0.75f);
+        _pivot = new Vector3(focus.X, 0, focus.Y);
+        SetView(_startZoom ?? DefaultZoom, _startTurns);
+    }
+
+    /// <summary>Jump straight to a zoom and heading (no easing); for start-up and tests.</summary>
+    public void SetView(float zoom, int turns)
+    {
+        _zoom = Mathf.Clamp(zoom, ZoomFloor, MaxZoom);
+        _turns = turns;
+        _yaw = TargetYaw;
         Place();
     }
 
@@ -76,22 +103,47 @@ public partial class CameraRig : Node3D
         return origin + dir * t;
     }
 
+    private float TargetYaw => BaseYaw + _turns * 90f;
+
+    /// <summary>The furthest zoom out for this map: <see cref="MinZoom"/>, or where the map's diamond fills about 3/4 of the view's height.</summary>
+    public float ZoomFloor
+    {
+        get
+        {
+            float mapTall = (_mapSize.X + _mapSize.Y) / Mathf.Sqrt2 * Mathf.Sin(Mathf.DegToRad(Pitch));
+            return Mathf.Clamp(ViewHeightAtZoom1 * 0.75f / mapTall, MinZoom, MaxZoom);
+        }
+    }
+
+    private float ViewHeight => ViewHeightAtZoom1 / _zoom;
+
+    // How far back the camera sits. Only clipping and shadows care: far enough
+    // that the nearest ground in view is in front of it, no further.
+    private float Boom => 12f + ViewHeight * 1.2f;
+
+    /// <summary>The distance from the camera that covers everything in view, for the sun's shadow range.</summary>
+    public float ViewDepth => Boom + ViewHeight * 1.2f;
+
     public override void _Process(double delta)
     {
-        if (!Enabled) return;
         float dt = (float)delta;
 
+        // Ease a turn in progress, keeping the ground under the middle of the view still.
+        if (!Mathf.IsEqualApprox(_yaw, TargetYaw))
+        {
+            float step = 90f / TurnSeconds * dt;
+            float diff = TargetYaw - _yaw;
+            _yaw = Mathf.Abs(diff) <= step ? TargetYaw : _yaw + Mathf.Sign(diff) * step;
+            Place();
+        }
+
+        if (!Enabled) return;
         var move = Vector2.Zero;
         if (Input.IsKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left)) move.X -= 1;
         if (Input.IsKeyPressed(Key.D) || Input.IsKeyPressed(Key.Right)) move.X += 1;
         if (Input.IsKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) move.Y -= 1;
         if (Input.IsKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down)) move.Y += 1;
-        if (move != Vector2.Zero) Pan(move.Normalized() * _distance * KeyPanSpeed * dt);
-
-        float turn = 0;
-        if (Input.IsKeyPressed(Key.Comma)) turn += 1;
-        if (Input.IsKeyPressed(Key.Period)) turn -= 1;
-        if (turn != 0) { _yaw += turn * KeyTurnSpeed * dt; Place(); }
+        if (move != Vector2.Zero) Pan(move.Normalized() * ViewHeight * KeyPanSpeed * dt);
     }
 
     public override void _UnhandledInput(InputEvent @event)
@@ -100,30 +152,32 @@ public partial class CameraRig : Node3D
         switch (@event)
         {
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp } mb when !(PointerOverUi?.Invoke() ?? false):
-                ZoomAt(mb.Position, 1f / ZoomStep);
-                break;
-
-            case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelDown } mb when !(PointerOverUi?.Invoke() ?? false):
                 ZoomAt(mb.Position, ZoomStep);
                 break;
 
-            case InputEventMouseMotion motion when (motion.ButtonMask & MouseButtonMask.Right) != 0
+            case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelDown } mb when !(PointerOverUi?.Invoke() ?? false):
+                ZoomAt(mb.Position, 1f / ZoomStep);
+                break;
+
+            case InputEventMouseMotion motion when (motion.ButtonMask & (MouseButtonMask.Right | MouseButtonMask.Middle)) != 0
                                                    || ((motion.ButtonMask & MouseButtonMask.Left) != 0 && (LeftDragPans?.Invoke() ?? false)):
                 DragGround(motion.Position - motion.Relative, motion.Position);
                 break;
 
             case InputEventKey { Pressed: true, Keycode: Key.Equal or Key.Plus or Key.KpAdd }:
-                ZoomAt(GetViewport().GetVisibleRect().Size / 2, 1f / ZoomStep);
-                break;
-
-            case InputEventKey { Pressed: true, Keycode: Key.Minus or Key.KpSubtract }:
                 ZoomAt(GetViewport().GetVisibleRect().Size / 2, ZoomStep);
                 break;
 
-            case InputEventMouseMotion motion when (motion.ButtonMask & MouseButtonMask.Middle) != 0:
-                _yaw -= motion.Relative.X * 0.3f;
-                _pitch = Mathf.Clamp(_pitch + motion.Relative.Y * 0.2f, MinPitch, MaxPitch);
-                Place();
+            case InputEventKey { Pressed: true, Keycode: Key.Minus or Key.KpSubtract }:
+                ZoomAt(GetViewport().GetVisibleRect().Size / 2, 1f / ZoomStep);
+                break;
+
+            case InputEventKey { Pressed: true, Echo: false, Keycode: Key.Comma }:
+                _turns += 1;
+                break;
+
+            case InputEventKey { Pressed: true, Echo: false, Keycode: Key.Period }:
+                _turns -= 1;
                 break;
         }
     }
@@ -149,7 +203,7 @@ public partial class CameraRig : Node3D
     private void ZoomAt(Vector2 screen, float factor)
     {
         var before = GroundAt(screen);
-        _distance = Mathf.Clamp(_distance * factor, MinDistance, MaxDistance);
+        _zoom = Mathf.Clamp(_zoom * factor, ZoomFloor, MaxZoom);
         Place();
         if (before is { } a && GroundAt(screen) is { } b)
         {
@@ -163,11 +217,10 @@ public partial class CameraRig : Node3D
         _pivot = new Vector3(Mathf.Clamp(_pivot.X, 0, _mapSize.X), 0, Mathf.Clamp(_pivot.Z, 0, _mapSize.Y));
         if (_camera is null) return;
 
-        float t = (_distance - MinDistance) / (MaxDistance - MinDistance);
-        _camera.Fov = Mathf.Lerp(NearFov, FarFov, Mathf.Sqrt(Mathf.Clamp(t, 0, 1)));
-
-        float p = Mathf.DegToRad(_pitch), y = Mathf.DegToRad(_yaw);
-        var offset = new Vector3(Mathf.Sin(y) * Mathf.Cos(p), Mathf.Sin(p), Mathf.Cos(y) * Mathf.Cos(p)) * _distance;
+        _camera.Size = ViewHeight;
+        _camera.Far = ViewDepth + 20f;
+        float p = Mathf.DegToRad(Pitch), y = Mathf.DegToRad(_yaw);
+        var offset = new Vector3(Mathf.Sin(y) * Mathf.Cos(p), Mathf.Sin(p), Mathf.Cos(y) * Mathf.Cos(p)) * Boom;
         _camera.Position = _pivot + offset;
         _camera.LookAt(_pivot, Vector3.Up);
     }
