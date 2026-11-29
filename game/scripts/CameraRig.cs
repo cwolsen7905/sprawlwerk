@@ -52,14 +52,17 @@ public partial class CameraRig : Node3D
         Place();
     }
 
-    /// <summary>Look at the middle of a map of this many tiles from the default height.</summary>
-    public void Frame(int width, int height)
+    /// <summary>
+    /// Look at the middle of a map of this many tiles from the default height,
+    /// or, given a focus tile (a city's centre), closer in on that.
+    /// </summary>
+    public void Frame(int width, int height, Vector2? focus = null)
     {
         _mapSize = new Vector2(width, height);
-        _pivot = new Vector3(width / 2f, 0, height / 2f);
+        _pivot = focus is { } f ? new Vector3(f.X, 0, f.Y) : new Vector3(width / 2f, 0, height / 2f);
         _yaw = 45f;
         _pitch = 45f;
-        _distance = Mathf.Max(width, height) * 0.9f;
+        _distance = Mathf.Max(width, height) * (focus is null ? 0.9f : 0.75f);
         Place();
     }
 

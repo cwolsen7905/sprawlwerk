@@ -23,6 +23,10 @@ public static class Palette
     public static readonly Color SkyHorizon = new("d9e6f2");
     public static readonly Color Sunlight = new("fff2df");
 
+    /// <summary>Open water and the beaches beside it (map-water, map-sand in the UI design).</summary>
+    public static readonly Color Water = new("4a97bc");
+    public static readonly Color Sand = new("e2d2a0");
+
     /// <summary>A zone's flat lot in the 3D view.</summary>
     public static Color Lot(TileKind kind) => For(kind).Darkened(0.2f);
 
@@ -41,6 +45,7 @@ public static class Palette
         TileKind.PowerLine => new Color("cc79a7"),   // reddish purple
         TileKind.RoadWithLine => new Color("7f6890"), // road grey tinted with the line purple
         TileKind.PowerPlant => new Color("d55e00"),  // vermillion
+        TileKind.Water => Water,
         _ => Ground,
     };
 

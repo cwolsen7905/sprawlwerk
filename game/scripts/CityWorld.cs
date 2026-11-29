@@ -50,6 +50,7 @@ public partial class CityWorld : Node3D
     private Vector2? _pressedAt;
 
     private WorldParticles _fx = null!;
+    private WaterLayer _water = null!;
     private double _time;
     private bool _fxRebuild;
     private bool _quiet; // changes made while the 2D view was up are shown at rest
@@ -77,6 +78,8 @@ public partial class CityWorld : Node3D
         BuildEnvironment();
         _ground = new MeshInstance3D { Name = "Ground", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         AddChild(_ground);
+        _water = new WaterLayer { Name = "Water" };
+        AddChild(_water);
         _lots = NewMultiMesh(LotMesh(), LotMaterial(), useColors: true, shadows: false);
         _preview = NewMultiMesh(LotMesh(), PreviewMaterial(), useColors: true, shadows: false);
         _fx = new WorldParticles { Name = "Effects" };
@@ -84,8 +87,8 @@ public partial class CityWorld : Node3D
 
         foreach (var path in TileModels.All) LoadModel(path);
 
-        _city.CityReplaced += () => _rig.Frame(_city.Sim.Map.Width, _city.Sim.Map.Height);
-        _rig.Frame(_city.Sim.Map.Width, _city.Sim.Map.Height);
+        _city.CityReplaced += () => _rig.Frame(_city.Sim.Map.Width, _city.Sim.Map.Height, _city.Focus);
+        _rig.Frame(_city.Sim.Map.Width, _city.Sim.Map.Height, _city.Focus);
     }
 
     public override void _Process(double delta)
@@ -157,6 +160,7 @@ public partial class CityWorld : Node3D
         var map = sim.Map;
 
         BuildGround(map.Width, map.Height);
+        _water.Refresh(map);
 
         // What every tile draws now, in world space.
         var now = new TileDraw[map.Width * map.Height];

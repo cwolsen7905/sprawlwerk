@@ -48,6 +48,7 @@ public static class Strings
     public const string AlreadyBuilt = "That's already built.";
     public const string OffTheMap = "That's off the edge of the map. The surveyors won't go there.";
     public const string OutOfRange = "That rate is off the dial.";
+    public const string OnWater = "That's water. The fish have zoning rights.";
     public const string InDebt = "The treasury is in the red. The city accountant has taken up stress-knitting.";
     public static string PowerShort(int zones) =>
         zones == 1 ? "A zone is in the dark. The grid needs another power plant." : $"{zones:N0} zones are in the dark. The grid needs another power plant.";
@@ -97,6 +98,7 @@ public static class Strings
         TileKind.PowerPlant => "Power plant",
         TileKind.RoadWithLine => "Road with power line",
         TileKind.Empty => "Bulldoze",
+        TileKind.Water => "Water",
         _ => kind.ToString(),
     };
 
@@ -214,6 +216,7 @@ public static class Strings
     public const string RoadLineNote = "A road with a power line strung over it.";
     public static string PlantNote(long demand, long supply) => $"The grid uses {demand:N0} of {supply:N0} power.";
     public const string EmptyNote = "Open land. Zone it, or lay a road.";
+    public const string WaterNote = "Open water. Nothing can be built on it.";
 
     /// <summary>A content id as a name: <c>base:house_small</c> becomes "House small".</summary>
     public static string BuildingName(string id)
