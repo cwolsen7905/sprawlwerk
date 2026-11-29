@@ -194,7 +194,7 @@ public class CommandCostTests
     {
         foreach (var kind in Enum.GetValues<TileKind>())
         {
-            if (kind == TileKind.Empty) Assert.Equal(0, PriceList.Default.Build(kind));
+            if (kind is TileKind.Empty or TileKind.Water) Assert.Equal(0, PriceList.Default.Build(kind)); // water is never built
             else Assert.True(PriceList.Default.Build(kind) > 0, $"{kind} has no default price");
         }
         Assert.True(PriceList.Default.Demolish > 0);
