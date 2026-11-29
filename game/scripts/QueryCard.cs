@@ -15,7 +15,7 @@ namespace SprawlWerk;
 /// under each failing row; the same for a building at risk; for an abandoned
 /// building a dark strip and the occupants it had. A healthy building shows
 /// only who lives or works there. Everything comes from one
-/// <see cref="TileReport"/> (<see cref="TileInspect"/>); the card is rebuilt
+/// <see cref="TileReport"/> (<see cref="Simulation.Inspect"/>); the card is rebuilt
 /// only when the report changes.
 /// </summary>
 public partial class QueryCard : PanelContainer
