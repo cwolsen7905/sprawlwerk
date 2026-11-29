@@ -28,6 +28,15 @@ kit's shared texture (`Textures/colormap.png`).
 |---|---|---|---|---|---|
 | `game/assets/ui/icons/` | SprawlWerk UI icons | SprawlWerk contributors (made with Claude Design) | Drawn for this project | CC0-1.0 | 31 SVGs, 20 × 20, stroked in currentColor; kept as delivered, with their embedded provenance metadata |
 
+## Fonts
+
+| File | Title | Author | Source | Licence | Notes |
+|---|---|---|---|---|---|
+| `game/assets/fonts/Archivo[wdth,wght].ttf` | Archivo (variable) | Omnibus-Type, The Archivo Project Authors | https://github.com/google/fonts/tree/main/ofl/archivo | OFL-1.1 | Variable font, wdth 62–125, wght 100–900; all interface text |
+| `game/assets/fonts/Archivo-OFL.txt` | Archivo licence | The Archivo Project Authors | https://github.com/google/fonts/tree/main/ofl/archivo | OFL-1.1 | `OFL.txt` |
+| `game/assets/fonts/VT323-Regular.ttf` | VT323 | Peter Hull, The VT323 Project Authors | https://github.com/google/fonts/tree/main/ofl/vt323 | OFL-1.1 | Numbers and readouts |
+| `game/assets/fonts/VT323-OFL.txt` | VT323 licence | The VT323 Project Authors | https://github.com/google/fonts/tree/main/ofl/vt323 | OFL-1.1 | `OFL.txt` |
+
 ## Sound effects
 
 | File | Title | Author | Source | Licence | Notes |
