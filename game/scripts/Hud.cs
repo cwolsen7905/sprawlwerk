@@ -116,6 +116,7 @@ public partial class Hud : CanvasLayer
         _panels.Add(_saves.Root);
 
         GetViewport().SizeChanged += ApplyScale;
+        UiSettings.Changed += ApplyScale;
         ApplyScale();
 
         var args = OS.GetCmdlineUserArgs();
@@ -125,6 +126,19 @@ public partial class Hud : CanvasLayer
         foreach (var arg in args)
             if (arg.StartsWith("--inspect=") && arg[10..].Split(',') is [var xs, var ys] && int.TryParse(xs, out int ix) && int.TryParse(ys, out int iy))
                 CallDeferred(nameof(InspectAt), ix, iy);
+    }
+
+    public override void _ExitTree() => UiSettings.Changed -= ApplyScale;
+
+    // Cmd (or Ctrl) with minus or equals changes the interface size; plain minus and equals zoom the map.
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        if (@event is not InputEventKey { Pressed: true } key || !(key.MetaPressed || key.CtrlPressed)) return;
+        if (key.Keycode is Key.Equal or Key.Plus or Key.KpAdd) UiSettings.Step(+1);
+        else if (key.Keycode is Key.Minus or Key.KpSubtract) UiSettings.Step(-1);
+        else return;
+        Toast(Strings.InterfaceSizeNow(UiSettings.Size), false);
+        GetViewport().SetInputAsHandled();
     }
 
     private void InspectAt(int x, int y) => _city.Inspected = new Vector2I(x, y);
@@ -137,7 +151,7 @@ public partial class Hud : CanvasLayer
     private void ApplyScale()
     {
         var window = GetViewport().GetVisibleRect().Size;
-        _scale = UiScale.For(window.Y);
+        _scale = UiScale.For(window.Y, UiSettings.Size);
         Scale = new Vector2(_scale, _scale);
         _logical = (window / _scale).Floor();
         _root.Size = _logical;

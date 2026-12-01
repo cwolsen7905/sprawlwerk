@@ -453,3 +453,63 @@ public static class UiScale
         return Mathf.Min(auto * userMultiplier, windowHeight / MinLogicalHeight);
     }
 }
+
+/// <summary>
+/// The player's interface size, a multiplier on <see cref="UiScale"/>'s automatic
+/// scale (80% to 150%), kept in <c>user://settings.cfg</c> beside the volumes.
+/// Changed from the pause menu or with Cmd/Ctrl and minus or equals.
+/// </summary>
+public static class UiSettings
+{
+    public static readonly float[] Sizes = [0.8f, 0.9f, 1f, 1.1f, 1.25f, 1.5f];
+    public const float DefaultSize = 0.9f;
+    private const string SettingsPath = "user://settings.cfg";
+    private const string Section = "interface";
+    private const string Key = "size";
+
+    private static float? _size;
+
+    /// <summary>Raised after the size changes.</summary>
+    public static event System.Action? Changed;
+
+    public static float Size
+    {
+        get
+        {
+            if (_size is null)
+            {
+                var config = new ConfigFile();
+                var value = config.Load(SettingsPath) == Error.Ok ? config.GetValue(Section, Key, DefaultSize) : DefaultSize;
+                _size = Nearest(value.VariantType == Variant.Type.Float ? (float)value.AsDouble() : DefaultSize);
+            }
+            return _size.Value;
+        }
+    }
+
+    /// <summary>The index of <see cref="Size"/> in <see cref="Sizes"/>.</summary>
+    public static int Index => System.Array.IndexOf(Sizes, Size);
+
+    public static void Set(float size)
+    {
+        size = Nearest(size);
+        if (_size == size) return;
+        _size = size;
+        var config = new ConfigFile();
+        config.Load(SettingsPath); // keep the other sections; a missing file is fine
+        config.SetValue(Section, Key, size);
+        if (config.Save(SettingsPath) is var error && error != Error.Ok)
+            GD.PushWarning($"Could not save interface settings: {error}");
+        Changed?.Invoke();
+    }
+
+    /// <summary>One size larger (+1) or smaller (-1).</summary>
+    public static void Step(int direction) => Set(Sizes[Mathf.Clamp(Index + direction, 0, Sizes.Length - 1)]);
+
+    private static float Nearest(float size)
+    {
+        float best = Sizes[0];
+        foreach (var s in Sizes)
+            if (Mathf.Abs(s - size) < Mathf.Abs(best - size)) best = s;
+        return best;
+    }
+}

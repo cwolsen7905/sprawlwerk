@@ -56,6 +56,12 @@ public partial class ShellMenu : CanvasLayer
             pauseBox.AddChild(volume);
             pauseBox.MoveChild(volume, pauseBox.GetChildCount() - 2); // above the status line
         }
+        if (_pause.FindChild("Box", true, false) is Control box)
+        {
+            var size = BuildInterfaceSize();
+            box.AddChild(size);
+            box.MoveChild(size, box.GetChildCount() - 2); // above the status line
+        }
         _continue = _title.FindChild(Strings.MenuContinue, true, false) as Button ?? throw new System.InvalidOperationException("no Continue button");
         _titleStatus = _title.FindChild("Status", true, false) as Label ?? throw new System.InvalidOperationException("no status label");
         _browser = new SaveBrowser(_city);
@@ -147,22 +153,31 @@ public partial class ShellMenu : CanvasLayer
 
     private void Quit() => GetTree().Quit();
 
-    // The window opens at 1920×1080, where the HUD's logical size (1536×864 at
-    // scale 1.25) is what it was designed at. On a screen too small for that,
-    // shrink it to the largest 16:9 size that fits and centre it.
+    // "Interface size": the player's multiplier on the automatic UI scale.
+    private static Control BuildInterfaceSize()
+    {
+        var row = new HBoxContainer { Name = "InterfaceSize" };
+        row.AddThemeConstantOverride("separation", 12);
+        row.AddChild(new Label { Text = Strings.InterfaceSize, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+        var choice = new OptionButton();
+        foreach (var s in UiSettings.Sizes) choice.AddItem(Strings.Percent(s));
+        choice.Selected = UiSettings.Index;
+        choice.ItemSelected += i => UiSettings.Set(UiSettings.Sizes[i]);
+        UiSettings.Changed += () => { if (GodotObject.IsInstanceValid(choice)) choice.Selected = UiSettings.Index; };
+        row.AddChild(choice);
+        return row;
+    }
+
+    // The window opens maximized, filling the desktop (more city, full screen
+    // resolution); the interface scales with it (UiScale, UiSettings). When
+    // recording a movie the project's 1920×1080 stays, so captures keep one size.
     private void FitWindowToScreen()
     {
         var window = GetWindow();
         if (window.Mode != Window.ModeEnum.Windowed) return;
-        int screen = window.CurrentScreen;
-        var usable = DisplayServer.ScreenGetUsableRect(screen);
-        if (usable.Size.X <= 0 || usable.Size.Y <= 0) return; // headless
-        var size = window.Size;
-        var room = (Vector2)usable.Size * 0.92f;
-        if (size.X <= room.X && size.Y <= room.Y) return;
-        float fit = Mathf.Min(room.X / size.X, room.Y / size.Y);
-        window.Size = new Vector2I((int)(size.X * fit), (int)(size.Y * fit));
-        window.Position = usable.Position + (usable.Size - window.Size) / 2;
+        if (System.Array.IndexOf(OS.GetCmdlineArgs(), "--write-movie") >= 0) return;
+        if (DisplayServer.ScreenGetUsableRect(window.CurrentScreen).Size.X <= 0) return; // headless
+        window.Mode = Window.ModeEnum.Maximized;
     }
 
     // Only one panel at a time; none means the game is running.

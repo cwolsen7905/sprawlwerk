@@ -41,6 +41,9 @@ public static class Strings
     public const string VolumeMusic = "Music";
     public const string VolumeEffects = "Effects";
     public const string VolumeAmbience = "Ambience";
+    public const string InterfaceSize = "Interface size";
+    public static string Percent(float size) => $"{System.Math.Round(size * 100)}%";
+    public static string InterfaceSizeNow(float size) => $"Interface size {Percent(size)}";
     public static string LoadedWithChanges(int count) => $"Loaded. {count} buildings from missing content were removed.";
 
     // --- refusals, as toasts ---

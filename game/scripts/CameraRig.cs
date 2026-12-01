@@ -15,7 +15,9 @@ namespace SprawlWerk;
 /// to the view, right- or middle-drag drags the ground (left-drag too while
 /// <see cref="LeftDragPans"/> says so: the query tool), the wheel zooms toward
 /// the cursor, + and - zoom at the middle of the view, comma and period turn the
-/// view a quarter turn (Q is the query tool). A turn eases over a fraction of a
+/// view a quarter turn (Q is the query tool). On a trackpad, pinch zooms at the
+/// fingers, a two-finger swipe drags the ground, and an Option-swipe sideways
+/// turns the view. A turn eases over a fraction of a
 /// second; picking stays exact throughout because it always casts through the
 /// camera as it is drawn this frame.
 ///
@@ -33,6 +35,10 @@ public partial class CameraRig : Node3D
     private const float KeyPanSpeed = 0.9f;      // screen heights per second
     private const float TurnSeconds = 0.28f;
     private const float ZoomStep = 1.15f;
+    private const float SwipePixels = 2f;    // screen pixels per unit of trackpad swipe
+    private const float SwipePerTurn = 12f;  // sideways Option-swipe that makes a quarter turn
+
+    private float _swipeTurn;    // Option-swipe accumulated toward the next quarter turn
 
     private Camera3D _camera = null!;
     private Vector3 _pivot;
@@ -164,11 +170,35 @@ public partial class CameraRig : Node3D
                 DragGround(motion.Position - motion.Relative, motion.Position);
                 break;
 
-            case InputEventKey { Pressed: true, Keycode: Key.Equal or Key.Plus or Key.KpAdd }:
+            // Trackpad: pinch zooms at the fingers.
+            case InputEventMagnifyGesture pinch when !(PointerOverUi?.Invoke() ?? false):
+                ZoomAt(pinch.Position, pinch.Factor);
+                break;
+
+            // Trackpad two-finger swipe: drags the ground; with Option (Alt) held,
+            // a sideways swipe turns the view a quarter turn.
+            case InputEventPanGesture swipe when !(PointerOverUi?.Invoke() ?? false):
+                if (swipe.AltPressed)
+                {
+                    _swipeTurn += swipe.Delta.X;
+                    if (Mathf.Abs(_swipeTurn) >= SwipePerTurn)
+                    {
+                        _turns += _swipeTurn > 0 ? 1 : -1;
+                        _swipeTurn = 0;
+                    }
+                }
+                else
+                {
+                    _swipeTurn = 0;
+                    DragGround(swipe.Position, swipe.Position - swipe.Delta * SwipePixels);
+                }
+                break;
+
+            case InputEventKey { Pressed: true, Keycode: Key.Equal or Key.Plus or Key.KpAdd } key when !key.MetaPressed && !key.CtrlPressed:
                 ZoomAt(GetViewport().GetVisibleRect().Size / 2, ZoomStep);
                 break;
 
-            case InputEventKey { Pressed: true, Keycode: Key.Minus or Key.KpSubtract }:
+            case InputEventKey { Pressed: true, Keycode: Key.Minus or Key.KpSubtract } key when !key.MetaPressed && !key.CtrlPressed:
                 ZoomAt(GetViewport().GetVisibleRect().Size / 2, 1f / ZoomStep);
                 break;
 
