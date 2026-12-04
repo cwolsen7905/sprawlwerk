@@ -26,7 +26,9 @@ public static class SaveGame
 {
     public const int CurrentVersion = 1;
 
-    private const string KindChars = ".RCI=-P+";
+    // Indexed by TileKind's position: new kinds go at the end of both, so
+    // every older save reads exactly as before. '~' is water.
+    private const string KindChars = ".RCI=-P+~";
 
     private static readonly JsonSerializerOptions Options = new()
     {

@@ -78,13 +78,68 @@ public class SaveGameTests
     [Fact]
     public void Every_tile_kind_has_a_save_character()
     {
-        var sim = new Simulation(8, 1);
+        var sim = new Simulation(Enum.GetValues<TileKind>().Length, 1);
         int i = 0;
         foreach (var kind in Enum.GetValues<TileKind>()) sim.Map[i++, 0].Kind = kind;
 
         var loaded = SaveGame.Deserialize(SaveGame.Serialize(sim));
         i = 0;
         foreach (var kind in Enum.GetValues<TileKind>()) Assert.Equal(kind, loaded.Map[i++, 0].Kind);
+    }
+
+    // Written by the game before water existed: every kind it knew, a building,
+    // stress and a budget. New kinds are appended, so it must read exactly as then.
+    private const string VersionOneSave = """
+        {
+          "Version": 1, "Width": 8, "Height": 2, "Tick": 240, "Funds": 1234,
+          "Kinds": [".RCI=-P+", "RRRR===="],
+          "Heights": [[0,1,2,3,4,5,6,7],[0,0,0,0,0,0,0,0]],
+          "Random": 42,
+          "Demand": [100, -20, 5],
+          "Buildings": [{ "X": 1, "Y": 0, "Type": "base:house" }],
+          "Stress": [{ "X": 1, "Y": 0, "Months": 2, "Abandoned": false }],
+          "Taxes": [7, 8, 9],
+          "LastBudget": null
+        }
+        """;
+
+    [Fact]
+    public void A_version_one_save_from_before_water_loads_unchanged()
+    {
+        var sim = SaveGame.Deserialize(VersionOneSave, content: TestContent.Load());
+
+        TileKind[] row0 =
+        [
+            TileKind.Empty, TileKind.Residential, TileKind.Commercial, TileKind.Industrial,
+            TileKind.Road, TileKind.PowerLine, TileKind.PowerPlant, TileKind.RoadWithLine,
+        ];
+        for (int x = 0; x < 8; x++)
+        {
+            Assert.Equal(row0[x], sim.Map[x, 0].Kind);
+            Assert.Equal(x, sim.Map[x, 0].Height);
+            Assert.Equal(x < 4 ? TileKind.Residential : TileKind.Road, sim.Map[x, 1].Kind);
+        }
+        Assert.Equal(240, sim.Tick);
+        Assert.Equal(1234, sim.Funds);
+        Assert.Equal(new Demand(100, -20, 5), sim.Demand);
+        Assert.Equal(new TaxRates(7, 8, 9), sim.Taxes);
+        Assert.Equal("base:house", sim.Inspect(1, 0).BuildingTypeId);
+        Assert.Equal(2, sim.Stress(1, 0));
+        Assert.Empty(sim.LoadReport);
+
+        // Written back, the old kinds keep their old characters.
+        using var doc = JsonDocument.Parse(SaveGame.Serialize(sim));
+        Assert.Equal(".RCI=-P+", doc.RootElement.GetProperty("Kinds")[0].GetString());
+    }
+
+    [Fact]
+    public void Water_is_saved_as_a_tilde()
+    {
+        var sim = new Simulation(2, 1);
+        sim.Map[1, 0].Kind = TileKind.Water;
+        using var doc = JsonDocument.Parse(SaveGame.Serialize(sim));
+        Assert.Equal(".~", doc.RootElement.GetProperty("Kinds")[0].GetString());
+        Assert.Equal(TileKind.Water, SaveGame.Deserialize(SaveGame.Serialize(sim)).Map[1, 0].Kind);
     }
 
     [Fact]

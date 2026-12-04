@@ -14,6 +14,12 @@ public enum TileKind : byte
     PowerPlant,
     /// <summary>A road with a power line carried across it; both networks use it.</summary>
     RoadWithLine,
+    /// <summary>
+    /// Open water: terrain, not something the player builds. Nothing can be
+    /// placed on it or cleared from it, it carries no network, and it is never
+    /// zoned. Kept last so the save legend and older saves stay as they were.
+    /// </summary>
+    Water,
 }
 
 /// <summary>
@@ -35,6 +41,8 @@ public struct Tile
     /// kind changes. Refers to a type in the simulation's content.
     /// </summary>
     public TypeHandle Building;
+
+    public readonly bool IsWater => Kind == TileKind.Water;
 
     public readonly bool IsZone =>
         Kind is TileKind.Residential or TileKind.Commercial or TileKind.Industrial;

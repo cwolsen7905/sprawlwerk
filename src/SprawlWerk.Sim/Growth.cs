@@ -60,7 +60,7 @@ public sealed partial class Simulation
         _ => TileKind.Industrial,
     };
 
-    private static ZoneKind? ZoneOf(TileKind kind) => kind switch
+    internal static ZoneKind? ZoneOf(TileKind kind) => kind switch
     {
         TileKind.Residential => ZoneKind.Residential,
         TileKind.Commercial => ZoneKind.Commercial,
@@ -116,7 +116,7 @@ public sealed partial class Simulation
     }
 
     /// <summary>Types that can grow on a zone in the demo: 1×1, low density, in id order.</summary>
-    private List<TypeHandle> BuildingTypesFor(ZoneKind zone)
+    internal List<TypeHandle> BuildingTypesFor(ZoneKind zone)
     {
         var fits = new List<TypeHandle>();
         if (Content is not { } content) return fits;

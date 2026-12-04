@@ -17,6 +17,9 @@ public enum Refusal : byte
 
     /// <summary>A setting outside its allowed range (a tax rate above the maximum).</summary>
     OutOfRange,
+
+    /// <summary>Every tile the command would build on is water.</summary>
+    Water,
 }
 
 /// <summary>

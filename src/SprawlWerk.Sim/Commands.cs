@@ -20,20 +20,27 @@ public interface ICommand
     void Execute(CityMap map);
 }
 
-/// <summary>Set every tile in a rectangle to one kind (zone, road, line, ...).</summary>
+/// <summary>
+/// Set every tile in a rectangle to one kind (zone, road, line, ...). Water
+/// tiles in the rectangle are left alone and cost nothing: a drag across a
+/// shore builds on the land part. A command whose every land tile is
+/// already done but that touched water is refused as <see cref="Refusal.Water"/>
+/// (clearing water is simply nothing to change). Water itself cannot be placed.
+/// </summary>
 public sealed record PlaceCommand(int X, int Y, int Width, int Height, TileKind Kind) : ICommand
 {
     public PlaceCommand(int x, int y, TileKind kind) : this(x, y, 1, 1, kind) { }
 
     public CommandResult Plan(CityMap map, PriceList prices)
     {
-        int onMap = 0, changed = 0;
+        int onMap = 0, changed = 0, water = 0;
         long cost = 0;
         for (int y = Y; y < Y + Height; y++)
         for (int x = X; x < X + Width; x++)
         {
             if (!map.InBounds(x, y)) continue;
             onMap++;
+            if (map[x, y].IsWater) { water++; continue; }
             var current = map[x, y].Kind;
             var result = Resulting(current, Kind);
             if (current == result) continue;
@@ -43,6 +50,8 @@ public sealed record PlaceCommand(int X, int Y, int Width, int Height, TileKind 
         }
 
         if (onMap == 0) return CommandResult.Refuse(Refusal.OutOfBounds);
+        if (Kind == TileKind.Water) return CommandResult.Refuse(Refusal.Water); // terrain, not a tool
+        if (changed == 0 && water > 0 && Kind != TileKind.Empty) return CommandResult.Refuse(Refusal.Water);
         if (changed == 0) return CommandResult.Refuse(Refusal.NothingToChange);
         return CommandResult.Accept(cost, changed);
     }
@@ -54,6 +63,7 @@ public sealed record PlaceCommand(int X, int Y, int Width, int Height, TileKind 
         {
             if (!map.InBounds(x, y)) continue;
             ref var tile = ref map[x, y];
+            if (tile.IsWater) continue;
             var result = Resulting(tile.Kind, Kind);
             if (result == tile.Kind) continue;
             tile.Kind = result;
@@ -73,7 +83,7 @@ public sealed record PlaceCommand(int X, int Y, int Width, int Height, TileKind 
     };
 }
 
-/// <summary>Return a rectangle of tiles to empty land.</summary>
+/// <summary>Return a rectangle of tiles to empty land. Water stays water; clearing only water is nothing to change.</summary>
 public sealed record BulldozeCommand(int X, int Y, int Width = 1, int Height = 1) : ICommand
 {
     private PlaceCommand AsClear => new(X, Y, Width, Height, TileKind.Empty);
