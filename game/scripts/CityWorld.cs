@@ -6,9 +6,12 @@ using SprawlWerk.Sim.Content;
 namespace SprawlWerk;
 
 /// <summary>
-/// The city in 3D: sky and sun, a grass ground with a faint tile grid, roads,
-/// power lines and plants as low-poly models (chosen by <see cref="TileModels"/>),
-/// and zones as flat lots tinted from <see cref="Palette"/> (dimmed without power).
+/// The city in 3D: a warm sun and soft sky light, a grass ground, roads, power
+/// lines and plants as low-poly models (chosen by <see cref="TileModels"/>),
+/// trees made in code, and zones as lots: grass washed with the zone colour and
+/// patterned while empty, a pale yard once built, weedy when abandoned
+/// (see <see cref="WorldLook"/>; colours from <see cref="Palette"/>).
+/// A faint tile grid shows while a build tool is active, or always with G.
 /// Every copy of a model is one instance in a <see cref="MultiMeshInstance3D"/>,
 /// so the whole city costs a few draw calls.
 ///
@@ -28,7 +31,7 @@ namespace SprawlWerk;
 /// </summary>
 public partial class CityWorld : Node3D
 {
-    private const float LotInset = 0.06f;
+    private const float PreviewInset = 0.06f;
     private const float LotHeight = 0.015f;
     private const float PreviewHeight = 0.05f;
 
@@ -41,6 +44,13 @@ public partial class CityWorld : Node3D
     private MeshInstance3D _ground = null!;
     private MultiMeshInstance3D _lots = null!;
     private MultiMeshInstance3D _preview = null!;
+    private readonly MultiMeshInstance3D[] _trees = new MultiMeshInstance3D[3];
+    private DirectionalLight3D _sun = null!;
+    private ShaderMaterial? _groundMaterial;
+    private bool _gridAlways;
+    private bool? _gridShown;
+    private bool _pickTest = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--pick-test") >= 0;
+    private int _frames;
     private readonly Dictionary<string, Model> _models = new();
     private readonly Dictionary<(string Model, int Part), MultiMeshInstance3D> _instances = new();
     private (Simulation? City, long Revision) _builtVersion = (null, -1);
@@ -58,13 +68,14 @@ public partial class CityWorld : Node3D
     private readonly List<TileAnimation> _sinking = new();
     private readonly Dictionary<Vector2I, (Vector3 At, float Size)> _smokeSources = new();
     private static readonly List<(string Model, Transform3D Xf)> NoModels = new();
+    private static readonly List<TreePlacement> NoTrees = new();
 
     /// <summary>A model file's meshes, with each one's transform inside the model and the model's bounds.</summary>
     private sealed record Model(List<(Mesh Mesh, Transform3D Local)> Parts, Aabb Bounds);
 
-    /// <summary>What one tile drew at the last rebuild: its kind, its building and every model, in world space.</summary>
+    /// <summary>What one tile drew at the last rebuild: its kind, its building and every model, in world space, and its trees.</summary>
     private sealed record TileDraw(TileKind Kind, TypeHandle Building, (string Model, Transform3D Xf)? BuildingModel,
-        List<(string Model, Transform3D Xf)> Models, Vector3 Base);
+        List<(string Model, Transform3D Xf)> Models, Vector3 Base, bool Abandoned, List<TreePlacement> Trees);
 
     public override void _Ready()
     {
@@ -77,15 +88,34 @@ public partial class CityWorld : Node3D
         BuildEnvironment();
         _ground = new MeshInstance3D { Name = "Ground", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         AddChild(_ground);
-        _lots = NewMultiMesh(LotMesh(), LotMaterial(), useColors: true, shadows: false);
-        _preview = NewMultiMesh(LotMesh(), PreviewMaterial(), useColors: true, shadows: false);
+        _lots = NewMultiMesh(new PlaneMesh { Size = Vector2.One }, WorldLook.Lot(), useColors: true, shadows: false, custom: true);
+        _preview = NewMultiMesh(new PlaneMesh { Size = new Vector2(1f - PreviewInset * 2, 1f - PreviewInset * 2) }, PreviewMaterial(), useColors: true, shadows: false);
+        var treeMaterial = WorldLook.TreeMaterial();
+        foreach (var part in new[] { WorldLook.TreePart.Trunk, WorldLook.TreePart.Round, WorldLook.TreePart.Pointed })
+            _trees[(int)part] = NewMultiMesh(WorldLook.TreeMesh(part), treeMaterial, useColors: true, shadows: true);
         _fx = new WorldParticles { Name = "Effects" };
         AddChild(_fx);
 
         foreach (var path in TileModels.All) LoadModel(path);
 
-        _city.CityReplaced += () => _rig.Frame(_city.Sim.Map.Width, _city.Sim.Map.Height);
-        _rig.Frame(_city.Sim.Map.Width, _city.Sim.Map.Height);
+        _city.CityReplaced += FrameCity;
+        FrameCity();
+    }
+
+    // Start the camera over the zones and plants (the middle of an empty map).
+    private void FrameCity()
+    {
+        var map = _city.Sim.Map;
+        int x0 = map.Width, y0 = map.Height, x1 = -1, y1 = -1;
+        for (int y = 0; y < map.Height; y++)
+        for (int x = 0; x < map.Width; x++)
+        {
+            if (map[x, y].Kind is not (TileKind.Residential or TileKind.Commercial or TileKind.Industrial or TileKind.PowerPlant)) continue;
+            x0 = Mathf.Min(x0, x); y0 = Mathf.Min(y0, y);
+            x1 = Mathf.Max(x1, x); y1 = Mathf.Max(y1, y);
+        }
+        var focus = x1 < 0 ? new Vector2(map.Width / 2f, map.Height / 2f) : new Vector2((x0 + x1 + 1) / 2f, (y0 + y1 + 1) / 2f);
+        _rig.Frame(map.Width, map.Height, focus);
     }
 
     public override void _Process(double delta)
@@ -101,6 +131,14 @@ public partial class CityWorld : Node3D
 
         _time += delta;
         if (_builtVersion != _city.MapVersion || _fxRebuild) Rebuild();
+        bool grid = _gridAlways || _city.Tool is not null;
+        if (_gridShown != grid && _groundMaterial is not null)
+        {
+            _gridShown = grid;
+            _groundMaterial.SetShaderParameter("grid", grid ? 1f : 0f);
+        }
+        _sun.DirectionalShadowMaxDistance = _rig.ViewDepth;
+        if (_pickTest && ++_frames == 3) { _pickTest = false; PickTest(); }
         _quiet = false;
         StepAnimations();
 
@@ -119,6 +157,11 @@ public partial class CityWorld : Node3D
     public override void _UnhandledInput(InputEvent @event)
     {
         if (_city.DebugView || !_city.Active) return;
+        if (@event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.G })
+        {
+            _gridAlways = !_gridAlways;
+            return;
+        }
         if (@event is not InputEventMouseButton { ButtonIndex: MouseButton.Left } mb) return;
 
         if (mb.Pressed)
@@ -145,6 +188,44 @@ public partial class CityWorld : Node3D
         return _city.Sim.Map.InBounds(x, y) ? new Vector2I(x, y) : null;
     }
 
+    // Developer check (-- --pick-test): at each heading and several zooms, put
+    // points inside every tile on screen (centre and near each corner) and ask
+    // TileAt, the same call a click makes, which tile is there. Prints a summary
+    // and puts the view back.
+    private void PickTest()
+    {
+        var map = _city.Sim.Map;
+        var size = GetViewport().GetVisibleRect().Size;
+        int turnsBefore = _rig.Turns;
+        float zoomBefore = _rig.Zoom;
+        var spots = new[] { new Vector2(0.5f, 0.5f), new Vector2(0.06f, 0.06f), new Vector2(0.94f, 0.06f), new Vector2(0.06f, 0.94f), new Vector2(0.94f, 0.94f) };
+        int total = 0, wrong = 0;
+        foreach (float zoom in new[] { _rig.ZoomFloor, 1.1f, CameraRig.DefaultZoom, 2f, CameraRig.MaxZoom })
+        for (int turns = 0; turns < 4; turns++)
+        {
+            _rig.SetView(zoom, turns);
+            int checkedHere = 0, wrongHere = 0;
+            for (int y = 0; y < map.Height; y++)
+            for (int x = 0; x < map.Width; x++)
+            foreach (var s in spots)
+            {
+                var screen = _rig.Camera.UnprojectPosition(new Vector3(x + s.X, 0, y + s.Y));
+                if (screen.X < 0 || screen.Y < 0 || screen.X >= size.X || screen.Y >= size.Y) continue;
+                checkedHere++;
+                if (TileAt(screen) != new Vector2I(x, y))
+                {
+                    if (wrongHere < 3) GD.Print($"pick-test: zoom {zoom} turns {turns}: ({x + s.X}, {y + s.Y}) at {screen} picked {TileAt(screen)}");
+                    wrongHere++;
+                }
+            }
+            GD.Print($"pick-test: zoom {zoom:0.00} turns {turns}: {checkedHere - wrongHere}/{checkedHere} points picked their tile");
+            total += checkedHere;
+            wrong += wrongHere;
+        }
+        GD.Print($"pick-test: {(wrong == 0 ? "PASS" : "FAIL")} ({total - wrong}/{total})");
+        _rig.SetView(zoomBefore, turnsBefore);
+    }
+
     // --- building the city ---
 
     private void Rebuild()
@@ -160,7 +241,7 @@ public partial class CityWorld : Node3D
 
         // What every tile draws now, in world space.
         var now = new TileDraw[map.Width * map.Height];
-        var lotColors = new Color?[now.Length];
+        var lotLooks = new (Color Tint, Color Data)?[now.Length];
         var placements = new List<ModelPlacement>();
         _smokeSources.Clear();
         for (int y = 0; y < map.Height; y++)
@@ -170,13 +251,14 @@ public partial class CityWorld : Node3D
             var centre = new Vector3(x + 0.5f, 0, y + 0.5f);
             var models = NoModels;
             (string, Transform3D)? building = null;
+            bool abandoned = false;
             if (TileModels.IsLot(tile.Kind))
             {
-                var color = Palette.Lot(tile.Kind);
-                bool powered = sim.Power.IsPowered(x, y), abandoned = sim.IsAbandoned(x, y);
-                if (!powered) color = Palette.Unpowered(color);
-                if (abandoned) color = Palette.Abandoned;
-                lotColors[y * map.Width + x] = color;
+                bool powered = sim.Power.IsPowered(x, y);
+                abandoned = sim.IsAbandoned(x, y);
+                float state = abandoned ? WorldLook.LotAbandoned : tile.Building.IsNone ? WorldLook.LotEmpty : WorldLook.LotBuilt;
+                float seed = ((x * 7919 + y * 104729) & 1023) / 1024f;
+                lotLooks[y * map.Width + x] = (Palette.ZoneTint(tile.Kind), new Color(state, WorldLook.ZoneIndex(tile.Kind), powered ? 1 : 0, seed));
                 centre += new Vector3(0, LotHeight, 0);
                 if (TileModels.Building(map, x, y, sim.Content) is { } b)
                 {
@@ -198,7 +280,11 @@ public partial class CityWorld : Node3D
                         _smokeSources[new Vector2I(x, y)] = (Top(p.Model, xf), 1.3f);
                 }
             }
-            now[y * map.Width + x] = new TileDraw(tile.Kind, tile.Building, building, models, centre);
+            var tileTrees = NoTrees;
+            var treePlacements = new List<TreePlacement>();
+            TileModels.Trees(map, x, y, yardTree: building is not null && !abandoned, treePlacements);
+            if (treePlacements.Count > 0) tileTrees = treePlacements;
+            now[y * map.Width + x] = new TileDraw(tile.Kind, tile.Building, building, models, centre, abandoned, tileTrees);
         }
 
         if (!sameCity || _drawn.Length != now.Length)
@@ -214,32 +300,50 @@ public partial class CityWorld : Node3D
         _drawn = now;
 
         // Into the MultiMeshes, noting where each moving tile's instances land.
-        var transforms = new Dictionary<string, List<Transform3D>>();
-        var lots = new List<(Transform3D, Color)>();
+        var transforms = new Dictionary<string, List<(Transform3D Xf, bool Abandoned)>>();
+        var lots = new List<(Transform3D Xf, Color Tint, Color Data)>();
+        var trees = new List<(Transform3D Xf, Color Color)>[] { new(), new(), new() };
         var slots = new List<(TileAnimation Anim, string Model, int Index, Transform3D Xf)>();
-        var lotSlots = new List<(TileAnimation Anim, int Index, Transform3D Xf)>();
-        void Add(string model, Transform3D xf, TileAnimation? anim)
+        var flatSlots = new List<(TileAnimation Anim, MultiMesh Mesh, int Index, Transform3D Xf)>();
+        void Add(string model, Transform3D xf, bool abandoned, TileAnimation? anim)
         {
-            if (!transforms.TryGetValue(model, out var list)) transforms[model] = list = new List<Transform3D>();
-            list.Add(xf);
+            if (!transforms.TryGetValue(model, out var list)) transforms[model] = list = new List<(Transform3D, bool)>();
+            list.Add((xf, abandoned));
             if (anim is not null) slots.Add((anim, model, list.Count - 1, xf));
+        }
+        void AddTree(WorldLook.TreePart part, Transform3D xf, Color color, TileAnimation? anim)
+        {
+            var list = trees[(int)part];
+            list.Add((xf, color));
+            if (anim is not null) flatSlots.Add((anim, _trees[(int)part].Multimesh, list.Count - 1, xf));
         }
 
         for (int i = 0; i < now.Length; i++)
         {
             var d = now[i];
             _moving.TryGetValue(new Vector2I(i % map.Width, i / map.Width), out var anim);
-            if (lotColors[i] is { } color)
+            if (lotLooks[i] is { } look)
             {
                 var xf = new Transform3D(Basis.Identity, d.Base);
-                lots.Add((xf, color));
-                if (anim is { IncludesLot: true }) lotSlots.Add((anim, lots.Count - 1, xf));
+                lots.Add((xf, look.Tint, look.Data));
+                if (anim is { IncludesLot: true }) flatSlots.Add((anim, _lots.Multimesh, lots.Count - 1, xf));
             }
-            if (d.BuildingModel is { } b) Add(b.Model, b.Xf, anim);
-            foreach (var (model, xf) in d.Models) Add(model, xf, anim);
+            if (d.BuildingModel is { } b) Add(b.Model, b.Xf, d.Abandoned, anim);
+            foreach (var (model, xf) in d.Models) Add(model, xf, false, anim);
+            foreach (var t in d.Trees)
+            {
+                // Each tree turned by its own position, so the low-poly facets do not all line up.
+                var at = d.Base + t.Offset;
+                var basis = new Basis(Vector3.Up, at.X * 2.1f + at.Z * 3.7f).Scaled(new Vector3(t.Scale, t.Scale, t.Scale));
+                var xf = new Transform3D(basis, at);
+                // A yard tree grows with its house.
+                var treeAnim = anim is { Motion: Motion.Rise } ? anim : null;
+                AddTree(WorldLook.TreePart.Trunk, xf, Palette.TreeTrunk, treeAnim);
+                AddTree(t.Pointed ? WorldLook.TreePart.Pointed : WorldLook.TreePart.Round, xf, Palette.TreeCrowns[t.Green], treeAnim);
+            }
         }
         foreach (var sink in _sinking)
-            foreach (var (model, xf) in sink.Ghost!) Add(model, xf, sink);
+            foreach (var (model, xf) in sink.Ghost!) Add(model, xf, sink.GhostAbandoned, sink);
 
         // Models no longer on the map keep their (emptied) instance nodes for next time.
         foreach (var (key, mmi) in _instances)
@@ -252,20 +356,36 @@ public partial class CityWorld : Node3D
             {
                 if (!_instances.TryGetValue((path, part), out var mmi))
                 {
-                    mmi = NewMultiMesh(model.Parts[part].Mesh, null, useColors: false, shadows: true);
+                    var mesh = model.Parts[part].Mesh;
+                    mmi = NewMultiMesh(mesh, WorldLook.Model(mesh, road: TileModels.IsRoadPiece(path)), useColors: false, shadows: true, custom: true);
                     _instances[(path, part)] = mmi;
                 }
                 var mm = mmi.Multimesh;
                 mm.InstanceCount = list.Count;
-                for (int i = 0; i < list.Count; i++) mm.SetInstanceTransform(i, list[i] * model.Parts[part].Local);
+                for (int i = 0; i < list.Count; i++)
+                {
+                    mm.SetInstanceTransform(i, list[i].Xf * model.Parts[part].Local);
+                    mm.SetInstanceCustomData(i, new Color(list[i].Abandoned ? 1 : 0, 0, 0, 0));
+                }
             }
         }
 
         _lots.Multimesh.InstanceCount = lots.Count;
         for (int i = 0; i < lots.Count; i++)
         {
-            _lots.Multimesh.SetInstanceTransform(i, lots[i].Item1);
-            _lots.Multimesh.SetInstanceColor(i, lots[i].Item2);
+            _lots.Multimesh.SetInstanceTransform(i, lots[i].Xf);
+            _lots.Multimesh.SetInstanceColor(i, lots[i].Tint);
+            _lots.Multimesh.SetInstanceCustomData(i, lots[i].Data);
+        }
+        for (int part = 0; part < trees.Length; part++)
+        {
+            var mm = _trees[part].Multimesh;
+            mm.InstanceCount = trees[part].Count;
+            for (int i = 0; i < trees[part].Count; i++)
+            {
+                mm.SetInstanceTransform(i, trees[part][i].Xf);
+                mm.SetInstanceColor(i, trees[part][i].Color);
+            }
         }
 
         // Hand each moving tile its instances, and put them where the motion has got to.
@@ -277,7 +397,7 @@ public partial class CityWorld : Node3D
             for (int part = 0; part < model.Parts.Count; part++)
                 anim.Slots.Add((_instances[(path, part)].Multimesh, index, xf * model.Parts[part].Local));
         }
-        foreach (var (anim, index, xf) in lotSlots) anim.Slots.Add((_lots.Multimesh, index, xf));
+        foreach (var (anim, mesh, index, xf) in flatSlots) anim.Slots.Add((mesh, index, xf));
         foreach (var a in _moving.Values) a.Apply(_time);
         foreach (var a in _sinking) a.Apply(_time);
 
@@ -305,12 +425,13 @@ public partial class CityWorld : Node3D
 
             // What went: a building or plant sinks; a cleared road, line or lot just puffs.
             List<(string Model, Transform3D Xf)>? ghost = null;
-            if (o.BuildingModel is { } ob && buildingChanged) ghost = [ob];
+            bool ghostAbandoned = false;
+            if (o.BuildingModel is { } ob && buildingChanged) { ghost = [ob]; ghostAbandoned = o.Abandoned; }
             else if (kindChanged && o.Kind == TileKind.PowerPlant && o.Models.Count > 0) ghost = o.Models;
             TileAnimation? sink = null;
             if (ghost is not null)
             {
-                sink = new TileAnimation { Tile = tile, Motion = Motion.Sink, Pivot = o.Base, Ghost = ghost, PuffSize = 1f };
+                sink = new TileAnimation { Tile = tile, Motion = Motion.Sink, Pivot = o.Base, Ghost = ghost, GhostAbandoned = ghostAbandoned, PuffSize = 1f };
                 started.Add(sink);
                 _sinking.Add(sink);
                 budget--;
@@ -450,7 +571,7 @@ public partial class CityWorld : Node3D
         return model;
     }
 
-    private MultiMeshInstance3D NewMultiMesh(Mesh mesh, Material? material, bool useColors, bool shadows)
+    private MultiMeshInstance3D NewMultiMesh(Mesh mesh, Material? material, bool useColors, bool shadows, bool custom = false)
     {
         var mmi = new MultiMeshInstance3D
         {
@@ -458,6 +579,7 @@ public partial class CityWorld : Node3D
             {
                 TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
                 UseColors = useColors,
+                UseCustomData = custom,
                 Mesh = mesh,
             },
             MaterialOverride = material,
@@ -500,15 +622,6 @@ public partial class CityWorld : Node3D
 
     // --- materials and scenery ---
 
-    private static PlaneMesh LotMesh() => new() { Size = new Vector2(1f - LotInset * 2, 1f - LotInset * 2) };
-
-    private static StandardMaterial3D LotMaterial() => new()
-    {
-        VertexColorUseAsAlbedo = true,
-        VertexColorIsSrgb = true,
-        Roughness = 0.95f,
-    };
-
     private static StandardMaterial3D PreviewMaterial() => new()
     {
         VertexColorUseAsAlbedo = true,
@@ -519,39 +632,16 @@ public partial class CityWorld : Node3D
         RenderPriority = 1,
     };
 
-    private const string GroundShader = """
-        shader_type spatial;
-        render_mode diffuse_lambert, specular_disabled;
-        uniform vec3 grass : source_color;
-        uniform vec3 outside : source_color;
-        uniform vec3 line_color : source_color;
-        uniform vec2 map_size;
-        varying vec3 world_pos;
-        void vertex() { world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
-        void fragment() {
-            vec2 p = world_pos.xz;
-            vec2 d = abs(fract(p - 0.5) - 0.5) / fwidth(p);
-            float line = 1.0 - min(min(d.x, d.y), 1.0);
-            float inside = step(0.0, p.x) * step(0.0, p.y) * step(p.x, map_size.x) * step(p.y, map_size.y);
-            vec3 base = mix(outside, grass, inside);
-            ALBEDO = mix(base, line_color, line * 0.35 * inside);
-            ROUGHNESS = 1.0;
-        }
-        """;
-
     private void BuildGround(int width, int height)
     {
         if (_groundSize == new Vector2I(width, height)) return;
         _groundSize = new Vector2I(width, height);
-        const float margin = 40f;
+        const float margin = 120f; // past what the widest zoom shows
         _ground.Mesh = new PlaneMesh { Size = new Vector2(width + margin * 2, height + margin * 2) };
         _ground.Position = new Vector3(width / 2f, 0, height / 2f);
-        var material = new ShaderMaterial { Shader = new Shader { Code = GroundShader } };
-        material.SetShaderParameter("grass", Palette.Grass);
-        material.SetShaderParameter("outside", Palette.GrassOutside);
-        material.SetShaderParameter("line_color", Palette.GridLine);
-        material.SetShaderParameter("map_size", new Vector2(width, height));
-        _ground.MaterialOverride = material;
+        _groundMaterial = WorldLook.Ground(width, height);
+        _gridShown = null;
+        _ground.MaterialOverride = _groundMaterial;
     }
 
     private void BuildEnvironment()
@@ -565,35 +655,35 @@ public partial class CityWorld : Node3D
                 GroundHorizonColor = Palette.SkyHorizon,
             },
         };
+        // A bright, soft day: the sky lights the shade so shadows stay light and
+        // colours stay close to their tokens; no fog (the orthographic view has no distance).
         var env = new Godot.Environment
         {
-            BackgroundMode = Godot.Environment.BGMode.Sky,
+            BackgroundMode = Godot.Environment.BGMode.Color,
+            BackgroundColor = Palette.GrassOutside,
             Sky = sky,
             AmbientLightSource = Godot.Environment.AmbientSource.Sky,
-            AmbientLightEnergy = 0.45f,
-            TonemapMode = Godot.Environment.ToneMapper.Aces,
+            AmbientLightEnergy = 0.8f,
+            TonemapMode = Godot.Environment.ToneMapper.Linear,
             TonemapExposure = 1.0f,
-            AdjustmentEnabled = true,
-            AdjustmentSaturation = 1.05f,
-            AdjustmentContrast = 1.08f,
             SsaoEnabled = true,
-            SsaoRadius = 0.6f,
-            SsaoIntensity = 1.6f,
-            FogEnabled = true,
-            FogLightColor = Palette.SkyHorizon,
-            FogDensity = 0.0015f,
+            SsaoRadius = 0.4f,
+            SsaoIntensity = 1.0f,
         };
         AddChild(new WorldEnvironment { Environment = env });
 
-        var sun = new DirectionalLight3D
+        // A warm sun from the upper left of the default view, high enough that
+        // buildings cast short shadows onto their own lots.
+        _sun = new DirectionalLight3D
         {
-            RotationDegrees = new Vector3(-50, -35, 0),
-            LightEnergy = 1.25f,
+            RotationDegrees = new Vector3(-58, -20, 0),
+            LightEnergy = 0.8f,
             LightColor = Palette.Sunlight,
             ShadowEnabled = true,
-            DirectionalShadowMaxDistance = 80f,
-            ShadowBlur = 1.5f,
+            ShadowOpacity = 0.55f,
+            ShadowBlur = 2f,
+            DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits,
         };
-        AddChild(sun);
+        AddChild(_sun);
     }
 }

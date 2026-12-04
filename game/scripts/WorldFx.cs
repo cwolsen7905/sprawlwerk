@@ -71,6 +71,9 @@ public sealed class TileAnimation
     /// <summary>The models of a removed building, drawn only while it sinks.</summary>
     public List<(string Model, Transform3D Xf)>? Ghost { get; init; }
 
+    /// <summary>The removed building was abandoned, so its ghost keeps the drained colours.</summary>
+    public bool GhostAbandoned { get; init; }
+
     /// <summary>Dust at the base when it starts, this wide (0 for none).</summary>
     public float PuffSize { get; init; }
 
