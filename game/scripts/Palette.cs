@@ -18,6 +18,10 @@ public static class Palette
     // tokens (map-*); anything that draws ground (lots, shores, data maps)
     // should start from Grass so the world stays one colour.
 
+    /// <summary>Open water and the beaches beside it (map-water, map-sand in the UI design).</summary>
+    public static readonly Color Water = new("4a97bc");
+    public static readonly Color Sand = new("e2d2a0");
+
     /// <summary>Terrain: open land (token map-grass). The one ground colour.</summary>
     public static readonly Color Grass = new("8db55c");
     /// <summary>Land past the map's edge: the same grass, a little darker.</summary>
@@ -75,6 +79,7 @@ public static class Palette
         TileKind.PowerLine => new Color("cc79a7"),   // reddish purple
         TileKind.RoadWithLine => new Color("7f6890"), // road grey tinted with the line purple
         TileKind.PowerPlant => new Color("d55e00"),  // vermillion
+        TileKind.Water => Water,
         _ => Ground,
     };
 

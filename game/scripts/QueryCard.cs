@@ -56,6 +56,7 @@ public partial class QueryCard : PanelContainer
                 TileKind.PowerLine => Strings.LineNote,
                 TileKind.RoadWithLine => Strings.RoadLineNote,
                 TileKind.PowerPlant => Strings.PlantNote(sim.Power.Demand, sim.Power.Supply),
+                TileKind.Water => Strings.WaterNote,
                 _ => Strings.EmptyNote,
             };
             Body(Text(note, UiTheme.Small, Ui.Ink));
@@ -121,6 +122,7 @@ public partial class QueryCard : PanelContainer
         TileKind.Road => Swatch(Ui.RoadSwatch, 24, "="),
         TileKind.PowerLine or TileKind.RoadWithLine => Swatch(Ui.PowerSwatch, 24, "L", onColor: Ui.Ink),
         TileKind.PowerPlant => Swatch(Ui.PowerSwatch, 24, icon: "plant", onColor: Ui.Ink),
+        TileKind.Water => Swatch(Palette.Water, 24, "~"),
         _ => Swatch(Ui.PanelLo, 24, "×", onColor: Ui.Ink),
     };
 

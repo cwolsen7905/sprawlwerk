@@ -113,6 +113,7 @@ public static class TileModels
         var kind = map[x, y].Kind;
         if (kind == TileKind.Empty)
         {
+            if (WaterLayer.IsBeach(map, x, y)) return; // sand, not woodland
             // Patchiness: a smooth blend of coarse per-block values.
             float density = Mathf.Lerp(-0.3f, 0.6f, Smooth(x / 5f, y / 5f));
             if (Unit(Hash(x, y, 0)) >= density) return;

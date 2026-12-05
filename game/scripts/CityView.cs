@@ -93,6 +93,7 @@ public partial class CityView : Node2D
     private void DrawTile(int x, int y, Tile tile)
     {
         var color = Palette.For(tile.Kind);
+        if (WaterLayer.IsBeach(_city.Sim.Map, x, y)) color = Palette.Sand;
         if (tile.IsZone && !_city.Sim.Power.IsPowered(x, y)) color = Palette.Unpowered(color);
 
         DrawColoredPolygon(Diamond(x, y), color);
@@ -152,7 +153,9 @@ public partial class CityView : Node2D
     {
         if (_camera is null) return;
         _camera.Zoom = Vector2.One;
-        _camera.Position = new Vector2(0, _city.Sim.Map.Height * TileH / 2f);
+        _camera.Position = _city.Focus is { } f
+            ? TileOrigin((int)f.X, (int)f.Y)
+            : new Vector2(0, _city.Sim.Map.Height * TileH / 2f);
     }
 
     private void PanWithKeys(double delta)

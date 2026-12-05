@@ -29,6 +29,7 @@ namespace SprawlWerk;
 /// </summary>
 public partial class CityController : Node
 {
+    /// <summary>A new, blank city's size. The demo is <see cref="DemoCities.CoastalSize"/> (map size is still open).</summary>
     public const int MapSize = 32;
     private const double SecondsPerTick = 0.25;
     private const string QuickSavePath = "user://quicksave.json";
@@ -67,6 +68,9 @@ public partial class CityController : Node
     /// <summary>The build tool (Empty is bulldoze), or null for the query tool.</summary>
     public TileKind? Tool { get => _tool; set { _tool = value; _dragStart = null; } }
 
+    /// <summary>Where the city's heart is, for the cameras to frame; null frames the middle of the map.</summary>
+    public Vector2? Focus { get; private set; }
+
     /// <summary>The tile the query card shows, if any.</summary>
     public Vector2I? Inspected { get; set; }
 
@@ -90,10 +94,16 @@ public partial class CityController : Node
     public override void _Ready()
     {
         // Something to look at behind the title menu; New city replaces it.
-        _sim = NewSimulation();
-        SeedDemoCity();
+        var demo = Demo();
+        _sim = demo.City;
+        Focus = new Vector2(demo.CentreX, demo.CentreY);
         _sim.Step();
     }
+
+    // The coastal demo grows from the content's building types; without content, a blank map.
+    private static GeneratedCity Demo() => GameContent.Content is { } content
+        ? DemoCities.Coastal(content)
+        : new GeneratedCity(NewSimulation(), MapSize / 2, MapSize / 2);
 
     // Every city runs on the loaded content, so buildings grow (ADR 0011, 0012).
     private static Simulation NewSimulation() => new(MapSize, MapSize, content: GameContent.Content);
@@ -229,22 +239,27 @@ public partial class CityController : Node
         Refusal.NothingToChange => Strings.AlreadyBuilt,
         Refusal.OutOfBounds => Strings.OffTheMap,
         Refusal.OutOfRange => Strings.OutOfRange,
+        Refusal.Water => Strings.OnWater,
         _ => r.Refusal.ToString(),
     };
 
     // --- whole cities ---
 
     /// <summary>Start over with an empty city.</summary>
-    public void NewCity() => Replace(NewSimulation(), seedDemo: false);
+    public void NewCity() => Replace(NewSimulation(), focus: null);
 
-    /// <summary>Start over with the demo layout (developer flag <c>--demo-city</c>, and screenshots).</summary>
-    public void DemoCity() => Replace(NewSimulation(), seedDemo: true);
+    /// <summary>Start over with the coastal demo town (developer flag <c>--demo-city</c>, and screenshots).</summary>
+    public void DemoCity()
+    {
+        var demo = Demo();
+        Replace(demo.City, new Vector2(demo.CentreX, demo.CentreY));
+    }
 
-    private void Replace(Simulation sim, bool seedDemo)
+    private void Replace(Simulation sim, Vector2? focus)
     {
         _sim = sim;
+        Focus = focus;
         _pendingTax.Clear();
-        if (seedDemo) SeedDemoCity();
         _sim.Step();
         _tickAccumulator = 0;
         _paused = false;
@@ -261,6 +276,7 @@ public partial class CityController : Node
     public void LoadFromJson(string json)
     {
         _sim = SaveGame.Deserialize(json, content: GameContent.Content);
+        Focus = null;
         _pendingTax.Clear();
         _tickAccumulator = 0;
         _dragStart = null;
@@ -295,32 +311,5 @@ public partial class CityController : Node
         {
             Message?.Invoke(Strings.LoadFailed(e.Message), true);
         }
-    }
-
-    // A small town with every kind of tile: straights, bends, junctions and dead ends,
-    // lines crossing roads, zones of all three kinds that grow once time runs,
-    // and one commercial block left without power to show the difference.
-    private void SeedDemoCity()
-    {
-        _sim.Enqueue(new PlaceCommand(4, 4, TileKind.PowerPlant));
-        _sim.Enqueue(new PlaceCommand(5, 4, 6, 1, TileKind.PowerLine));
-        _sim.Enqueue(new PlaceCommand(11, 2, 4, 5, TileKind.Residential));
-        _sim.Enqueue(new PlaceCommand(15, 0, 1, MapSize, TileKind.Road));
-        _sim.Enqueue(new PlaceCommand(16, 2, 4, 4, TileKind.Commercial));
-        _sim.Enqueue(new PlaceCommand(22, 10, 5, 4, TileKind.Industrial));
-        _sim.Enqueue(new PlaceCommand(5, 7, 10, 1, TileKind.Road));
-        _sim.Enqueue(new PlaceCommand(16, 7, 12, 1, TileKind.Road));
-        _sim.Enqueue(new PlaceCommand(21, 8, 1, 8, TileKind.Road));
-        _sim.Enqueue(new PlaceCommand(10, 8, 1, 4, TileKind.Road));
-        _sim.Enqueue(new PlaceCommand(11, 9, 4, 3, TileKind.Residential));
-        _sim.Enqueue(new PlaceCommand(16, 9, 4, 3, TileKind.Commercial));
-        _sim.Enqueue(new PlaceCommand(8, 5, 1, 5, TileKind.PowerLine)); // crosses the road at (8, 7)
-        _sim.Enqueue(new PlaceCommand(7, 10, 3, 3, TileKind.Residential));
-        _sim.Enqueue(new PlaceCommand(4, 5, TileKind.PowerPlant)); // a second plant: 80 units
-        _sim.Enqueue(new PlaceCommand(15, 3, TileKind.PowerLine)); // across the main road to the shops
-        _sim.Enqueue(new PlaceCommand(20, 3, 2, 1, TileKind.PowerLine));
-        _sim.Enqueue(new PlaceCommand(21, 3, 1, 4, TileKind.PowerLine)); // down to the industry...
-        _sim.Enqueue(new PlaceCommand(21, 7, 1, 4, TileKind.PowerLine)); // ...across the east roads
-        // The lower shops (16..19, 9..11) stay unpowered on purpose.
     }
 }

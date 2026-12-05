@@ -60,6 +60,7 @@ public partial class CityWorld : Node3D
     private Vector2? _pressedAt;
 
     private WorldParticles _fx = null!;
+    private WaterLayer _water = null!;
     private double _time;
     private bool _fxRebuild;
     private bool _quiet; // changes made while the 2D view was up are shown at rest
@@ -88,6 +89,8 @@ public partial class CityWorld : Node3D
         BuildEnvironment();
         _ground = new MeshInstance3D { Name = "Ground", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         AddChild(_ground);
+        _water = new WaterLayer { Name = "Water" };
+        AddChild(_water);
         _lots = NewMultiMesh(new PlaneMesh { Size = Vector2.One }, WorldLook.Lot(), useColors: true, shadows: false, custom: true);
         _preview = NewMultiMesh(new PlaneMesh { Size = new Vector2(1f - PreviewInset * 2, 1f - PreviewInset * 2) }, PreviewMaterial(), useColors: true, shadows: false);
         var treeMaterial = WorldLook.TreeMaterial();
@@ -106,6 +109,11 @@ public partial class CityWorld : Node3D
     private void FrameCity()
     {
         var map = _city.Sim.Map;
+        if (_city.Focus is { } centre)
+        {
+            _rig.Frame(map.Width, map.Height, centre);
+            return;
+        }
         int x0 = map.Width, y0 = map.Height, x1 = -1, y1 = -1;
         for (int y = 0; y < map.Height; y++)
         for (int x = 0; x < map.Width; x++)
@@ -238,6 +246,7 @@ public partial class CityWorld : Node3D
         var map = sim.Map;
 
         BuildGround(map.Width, map.Height);
+        _water.Refresh(map);
 
         // What every tile draws now, in world space.
         var now = new TileDraw[map.Width * map.Height];
