@@ -18,6 +18,8 @@ namespace SprawlWerk;
 public sealed class SaveWindow
 {
     private const int Slots = 3;
+    private const int BadgeSize = 32;  // was 44
+    private const int RowPad = 6;      // was 10
 
     private readonly CityController _city;
     private readonly WindowFrame _frame;
@@ -78,10 +80,10 @@ public sealed class SaveWindow
     private Control SlotRow(string badge, string name, string file, System.Collections.Generic.List<SaveEntry> entries, bool canSave)
     {
         var entry = entries.Find(e => e.FileName == file);
-        var badgeLabel = Text(badge, UiTheme.LcdLarge, align: HorizontalAlignment.Center);
+        var badgeLabel = Text(badge, UiTheme.LcdLabel, align: HorizontalAlignment.Center);
         badgeLabel.VerticalAlignment = VerticalAlignment.Center;
         var well = Box(UiTheme.WellBox(padX: 0), badgeLabel);
-        well.CustomMinimumSize = new Vector2(44, 44);
+        well.CustomMinimumSize = new Vector2(BadgeSize, BadgeSize);
         well.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
 
         string detail = entry switch
@@ -90,11 +92,11 @@ public sealed class SaveWindow
             { Info: { } info } => Strings.SlotDetail(info.Date, info.Funds, Stamp(entry.Modified)),
             _ => Strings.SlotUnreadable(entry.Problem ?? "?"),
         };
-        var lines = Column(2, Text(name, UiTheme.Strong), Text(detail, UiTheme.Small));
+        var lines = Column(0, Text(name, UiTheme.Strong), Text(detail, UiTheme.Small));
         lines.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         lines.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
 
-        var row = Row(14, well, lines);
+        var row = Row(10, well, lines);
         if (canSave)
         {
             var save = new Button { Text = Strings.SaveHere, FocusMode = Control.FocusModeEnum.None, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
@@ -109,8 +111,8 @@ public sealed class SaveWindow
         }
 
         var margin = new MarginContainer();
-        margin.AddThemeConstantOverride("margin_top", 10);
-        margin.AddThemeConstantOverride("margin_bottom", 10);
+        margin.AddThemeConstantOverride("margin_top", RowPad);
+        margin.AddThemeConstantOverride("margin_bottom", RowPad);
         margin.AddChild(row);
         return Column(0, margin, Rule(Ui.Divider));
     }

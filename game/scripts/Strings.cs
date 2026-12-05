@@ -44,6 +44,29 @@ public static class Strings
     public const string InterfaceSize = "Interface size";
     public static string Percent(float size) => $"{System.Math.Round(size * 100)}%";
     public static string InterfaceSizeNow(float size) => $"Interface size {Percent(size)}";
+    // --- title, pause and settings menus ---
+    public const string TitleOverline = "A city builder · demo build";
+    public const string WordmarkFirst = "Sprawl";
+    public const string WordmarkSecond = "Werk";
+    public const string Tagline = "Zone it. Pave it. Regret it beautifully.";
+    public const string MenuNewCity = "New City";
+    public const string MenuLoadCity = "Load City";
+    public const string MenuSaveCity = "Save City";
+    public const string MenuSettings = "Settings";
+    public const string MenuQuitDesktop = "Quit to Desktop";
+    public const string NewCitySub = "A blank map and a fresh treasury";
+    public const string SettingsSub = "Sound and interface size";
+    public const string QuitSub = "Close the game";
+    public const string ResumeSub = "Back to the city";
+    public const string SaveCitySub = "Write it to a named save";
+    public const string BackSub = "Close settings";
+    public const string EscResumes = "Esc resumes";
+    public const string EscGoesBack = "Esc goes back";
+    public const string SoundHeading = "Sound";
+    public const string InterfaceHeading = "Interface";
+    public const string EnterKey = "\u21b5";
+    public static string ContinueSub(string save, CityDate date) => $"{save} · {MonthYear(date)}";
+    public static string SavedCities(int n) => n switch { 0 => "No saved cities yet", 1 => "1 saved city", _ => $"{n:N0} saved cities" };
     public static string LoadedWithChanges(int count) => $"Loaded. {count} buildings from missing content were removed.";
 
     // --- refusals, as toasts ---
@@ -80,6 +103,8 @@ public static class Strings
     public const string MenuTip = "Menu (Esc)";
     public const string BudgetButton = "Budget";
     public const string SaveButton = "Save";
+    public const string SettingsButton = "Settings";
+    public const string DemoTag = "Demo";
 
     // --- speeds ---
     public static readonly string[] SpeedNames = ["Pause", "Snail", "Fox", "Falcon"];

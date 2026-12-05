@@ -21,6 +21,9 @@ namespace SprawlWerk;
 public sealed class BudgetWindow
 {
     private static readonly ZoneKind[] Zones = [ZoneKind.Residential, ZoneKind.Commercial, ZoneKind.Industrial];
+    private const int RowPad = 6;      // above and below each row (was 10)
+    private const int NameWidth = 92;  // was 104
+    private const int ChipSize = 14;   // was 16
 
     private readonly CityController _city;
     private readonly WindowFrame _frame;
@@ -39,30 +42,30 @@ public sealed class BudgetWindow
         _frame = Window(Strings.BudgetTitle, Tag(Strings.SimPaused), Close);
         var body = _frame.Body;
 
-        var columns = Row(32);
+        var columns = Row(24);
         body.AddChild(columns);
 
         var left = Column(0);
         left.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         left.SizeFlagsStretchRatio = 1.1f;
         left.AddChild(Upper(Strings.TaxColumn, UiTheme.Overline));
-        left.AddChild(Gap(6));
-        left.AddChild(Rule(Ui.Ink, 2));
+        left.AddChild(Gap(4));
+        left.AddChild(Rule(Ui.Ink, UiTheme.Border));
         foreach (var zone in Zones) left.AddChild(TaxRow(zone));
         columns.AddChild(left);
 
         var right = Column(0);
         right.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         right.AddChild(Upper(Strings.UpkeepColumn, UiTheme.Overline));
-        right.AddChild(Gap(6));
-        right.AddChild(Rule(Ui.Ink, 2));
+        right.AddChild(Gap(4));
+        right.AddChild(Rule(Ui.Ink, UiTheme.Border));
         right.AddChild(UpkeepRow("roads", Strings.BudgetRoads));
         right.AddChild(UpkeepRow("lines", Strings.BudgetPowerLines));
         right.AddChild(UpkeepRow("plants", Strings.BudgetPlants));
         right.AddChild(UpkeepRow("zones", Strings.BudgetZones));
         columns.AddChild(right);
 
-        var wells = Row(12);
+        var wells = Row(10);
         _income = Summary(wells, Strings.IncomeWell);
         _expenses = Summary(wells, Strings.UpkeepWell);
         _net = Summary(wells, Strings.NetWell);
@@ -73,10 +76,10 @@ public sealed class BudgetWindow
         hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         hint.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         hint.CustomMinimumSize = new Vector2(300, 0);
-        var done = new Button { Text = Strings.Done, ThemeTypeVariation = UiTheme.PrimaryButton, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(88, 44) };
+        var done = new Button { Text = Strings.Done, ThemeTypeVariation = UiTheme.PrimaryButton, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(72, 0) };
         done.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         done.Pressed += Close;
-        body.AddChild(Row(16, hint, done));
+        body.AddChild(Row(12, hint, done));
     }
 
     public void Open()
@@ -153,7 +156,7 @@ public sealed class BudgetWindow
         _expenses.Value.AddThemeColorOverride("font_color", Ui.DebtText);
         _net.Value.Text = Strings.Signed(net);
         _net.Value.AddThemeColorOverride("font_color", net < 0 ? Ui.DebtText : Ui.LcdText);
-        Hud.ShowTreasury(_treasury, sim.Funds, captions: false, padX: 12, padY: 2);
+        Hud.ShowTreasury(_treasury, sim.Funds, captions: false, padX: 8, padY: 1);
 
         _frame.Fit(screen);
     }
@@ -184,10 +187,10 @@ public sealed class BudgetWindow
 
     private Control TaxRow(ZoneKind zone)
     {
-        var chip = Swatch(Ui.Zone(zone), 16);
+        var chip = Swatch(Ui.Zone(zone), ChipSize);
         chip.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         var name = Text(Strings.ZoneName(zone), UiTheme.Strong);
-        name.CustomMinimumSize = new Vector2(104, 0);
+        name.CustomMinimumSize = new Vector2(NameWidth, 0);
         var slider = new HSlider
         {
             MinValue = BudgetRules.MinTax,
@@ -196,21 +199,21 @@ public sealed class BudgetWindow
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
             FocusMode = Control.FocusModeEnum.None,
-            CustomMinimumSize = new Vector2(120, 22),
+            CustomMinimumSize = new Vector2(110, 18),
         };
         var z = zone;
         slider.ValueChanged += v => { if (!_syncing) _city.SetTax(z, (int)v); };
         var rate = Text("", UiTheme.LcdLabel, Ui.Ink, HorizontalAlignment.Right);
-        rate.CustomMinimumSize = new Vector2(44, 0);
-        var top = Row(10, chip, name, slider, rate);
+        rate.CustomMinimumSize = new Vector2(38, 0);
+        var top = Row(8, chip, name, slider, rate);
 
         var note = Text("", UiTheme.Small, Ui.Ink);
         var warning = Text(Strings.DemandSuffering, UiTheme.Small, Ui.DangerText);
-        var indent = new Control { CustomMinimumSize = new Vector2(16 + 10 + 104 + 10, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
+        var indent = new Control { CustomMinimumSize = new Vector2(ChipSize + 8 + NameWidth + 8, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
         var under = Row(0, indent, note, warning);
 
         _taxes[zone] = (slider, rate, note, warning);
-        var row = Column(2, top, under);
+        var row = Column(0, top, under);
         return Padded(row);
     }
 
@@ -239,7 +242,7 @@ public sealed class BudgetWindow
         readout.Caption.ThemeTypeVariation = UiTheme.Overline;
         readout.Caption.AddThemeColorOverride("font_color", Ui.Ink);
         readout.Root.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        readout.Well.AddThemeStyleboxOverride("panel", UiTheme.WellBox(padX: 12, padY: 2));
+        readout.Well.AddThemeStyleboxOverride("panel", UiTheme.WellBox(padX: 8, padY: 1));
         row.AddChild(readout.Root);
         return readout;
     }
@@ -248,8 +251,8 @@ public sealed class BudgetWindow
     private static Control Padded(Control content)
     {
         var margin = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        margin.AddThemeConstantOverride("margin_top", 10);
-        margin.AddThemeConstantOverride("margin_bottom", 10);
+        margin.AddThemeConstantOverride("margin_top", RowPad);
+        margin.AddThemeConstantOverride("margin_bottom", RowPad);
         margin.AddChild(content);
         return Column(0, margin, Rule(Ui.Divider));
     }

@@ -11,14 +11,14 @@ namespace SprawlWerk;
 /// The in-game interface over the city, laid out on the edges so the 3D view
 /// fills the rest:
 /// <list type="bullet">
-/// <item>top bar: the logo (opens the menu), readouts for date, treasury
+/// <item>top bar (44 px): the logo (opens the menu), a DEMO tag, readouts for date, treasury
 /// (normal, low under $1,000, in debt), net per month and population, and the
-/// Budget and Save buttons;</item>
-/// <item>tool palette (left): Query, Bulldoze, Road, a Power flyout (line,
+/// Budget, Save and Settings buttons (flat icon and label);</item>
+/// <item>tool rail (top left): Query, Bulldoze, Road, a Power flyout (line,
 /// plant) and a Zones flyout (R, C, I), each flyout row with its cost;</item>
-/// <item>tool hint (bottom left): the tool's name, cost and what it does;</item>
-/// <item>bottom bar: R/C/I demand bars and the speed control (Pause, Snail,
-/// Fox, Falcon);</item>
+/// <item>tool hint (bottom left, above the bar): the tool's name, cost and what it does;</item>
+/// <item>bottom bar (42 px): R/C/I demand bars and the speed control (Pause, Snail,
+/// Fox, Falcon; icons, with the name on the selected speed only);</item>
 /// <item>toasts (top centre, at most three, 4.2 s): refusals, saves, the
 /// treasury going into the red, zones going dark;</item>
 /// <item>a cost tag by the cursor while placing (red when the city cannot pay);</item>
@@ -35,9 +35,11 @@ namespace SprawlWerk;
 /// </summary>
 public partial class Hud : CanvasLayer
 {
-    private const int TopBarHeight = 60;
-    private const int BottomBarHeight = 66;
-    private const int Edge = 12;
+    private const int TopBarHeight = UiTheme.TopBarHeight;
+    private const int BottomBarHeight = UiTheme.BottomBarHeight;
+    private const int Edge = UiTheme.Edge;
+    /// <summary>Below this logical width the top bar's buttons drop their labels.</summary>
+    private const float MenuLabelsWidth = 1100;
     private const float ToastSeconds = 4.2f;
     private const int MaxToasts = 3;
 
@@ -58,8 +60,7 @@ public partial class Hud : CanvasLayer
 
     // top bar
     private Readout _date = null!, _treasury = null!, _perMonth = null!, _population = null!;
-    private readonly List<Label> _menuLabels = new();
-    private readonly List<Button> _menuButtons = new();
+    private readonly List<(Button Button, string Label)> _menuButtons = new();
 
     // tools
     private PanelContainer _palette = null!;
@@ -103,7 +104,7 @@ public partial class Hud : CanvasLayer
         _query = new QueryCard(() => _city.Inspected = null) { Visible = false };
         _root.AddChild(_query);
         _panels.Add(_query);
-        _toasts = Column(8);
+        _toasts = Column(6);
         _toasts.Alignment = BoxContainer.AlignmentMode.Begin;
         _root.AddChild(_toasts);
         BuildCostTag();
@@ -128,7 +129,11 @@ public partial class Hud : CanvasLayer
                 CallDeferred(nameof(InspectAt), ix, iy);
     }
 
-    public override void _ExitTree() => UiSettings.Changed -= ApplyScale;
+    public override void _ExitTree()
+    {
+        GetViewport().SizeChanged -= ApplyScale;
+        UiSettings.Changed -= ApplyScale;
+    }
 
     // Cmd (or Ctrl) with minus or equals changes the interface size; plain minus and equals zoom the map.
     public override void _UnhandledInput(InputEvent @event)
@@ -156,15 +161,14 @@ public partial class Hud : CanvasLayer
         _logical = (window / _scale).Floor();
         _root.Size = _logical;
 
-        bool compact = _logical.Y < 760;
+        int tool = _logical.Y < 760 ? UiTheme.ToolButtonCompact : UiTheme.ToolButtonSize;
         foreach (var (button, _, _) in _toolButtons)
-            button.CustomMinimumSize = new Vector2(compact ? 36 : 46, compact ? 36 : 46);
+            button.CustomMinimumSize = new Vector2(tool, tool);
         _palette.ResetSize();
 
-        bool labels = _logical.X >= 1280;
-        foreach (var label in _menuLabels) label.Visible = labels;
-        foreach (var button in _menuButtons) button.CustomMinimumSize = new Vector2(labels ? 56 : 44, labels ? 52 : 44);
-        _perMonth.Root.Visible = _logical.X >= 1000;
+        bool labels = _logical.X >= MenuLabelsWidth;
+        foreach (var (button, label) in _menuButtons) button.Text = labels ? label : "";
+        _perMonth.Root.Visible = _logical.X >= 900;
     }
 
     public override void _Process(double delta)
@@ -186,17 +190,17 @@ public partial class Hud : CanvasLayer
 
     private void PlaceFloating()
     {
-        _palette.Position = new Vector2(Edge, TopBarHeight + 16);
-        _hintCard.Position = new Vector2(84, _logical.Y - BottomBarHeight - 12 - _hintCard.Size.Y);
-        _query.Position = new Vector2(_logical.X - Edge - _query.Size.X, _logical.Y - BottomBarHeight - 12 - _query.Size.Y);
+        _palette.Position = new Vector2(Edge, TopBarHeight + Edge);
+        _hintCard.Position = new Vector2(Edge, _logical.Y - BottomBarHeight - Edge - _hintCard.Size.Y);
+        _query.Position = new Vector2(_logical.X - Edge - _query.Size.X, _logical.Y - BottomBarHeight - Edge - _query.Size.Y);
         _toasts.ResetSize();
-        _toasts.Position = new Vector2(Mathf.Floor((_logical.X - _toasts.Size.X) / 2), 122);
+        _toasts.Position = new Vector2(Mathf.Floor((_logical.X - _toasts.Size.X) / 2), TopBarHeight + 12);
         foreach (var (members, flyout) in _flyouts)
         {
             if (!flyout.Visible) continue;
             var button = _toolButtons.Find(t => t.Members == members).Button;
             flyout.ResetSize();
-            flyout.Position = new Vector2(_palette.Position.X + _palette.Size.X + 8, button.GetGlobalRect().Position.Y - 8);
+            flyout.Position = new Vector2(_palette.Position.X + _palette.Size.X + 6, button.GetGlobalRect().Position.Y - 6);
         }
     }
 
@@ -231,8 +235,8 @@ public partial class Hud : CanvasLayer
 
     private void BuildTopBar()
     {
-        var style = UiTheme.Box(Ui.Panel, Ui.Ink, 0, 0, 0, Edge, 0);
-        style.BorderWidthBottom = 2;
+        var style = UiTheme.Box(Ui.Panel, Ui.Ink, 0, 0, 0, Edge + 2, 0);
+        style.BorderWidthBottom = UiTheme.Border;
         var bar = Box(style);
         bar.MouseFilter = Control.MouseFilterEnum.Stop;
         bar.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopWide);
@@ -240,7 +244,7 @@ public partial class Hud : CanvasLayer
         _root.AddChild(bar);
         _panels.Add(bar);
 
-        var row = Row(16);
+        var row = Row(10);
         bar.AddChild(row);
 
         var logo = new Button
@@ -250,47 +254,60 @@ public partial class Hud : CanvasLayer
             FocusMode = Control.FocusModeEnum.None,
             TooltipText = Strings.MenuTip,
             SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
-            CustomMinimumSize = new Vector2(0, 42),
         };
         logo.AddThemeFontOverride("font", UiFonts.Title);
-        logo.AddThemeFontSizeOverride("font_size", 17);
+        logo.AddThemeFontSizeOverride("font_size", UiTheme.FontWordmark);
+        // A tighter primary button: the wordmark sits in a 44 px bar.
+        var face = UiTheme.Box(Ui.Primary, Ui.Ink, UiTheme.Border, UiTheme.ButtonRadius, UiTheme.PrimaryShadow, 10, 3);
+        logo.AddThemeStyleboxOverride("normal", face);
+        logo.AddThemeStyleboxOverride("hover", UiTheme.Box(Ui.PrimaryHover, Ui.Ink, UiTheme.Border, UiTheme.ButtonRadius, UiTheme.PrimaryShadow, 10, 3));
+        logo.AddThemeStyleboxOverride("pressed", UiTheme.Pressed(face, Ui.PrimaryPress, UiTheme.PrimaryShadow));
+        logo.AddThemeStyleboxOverride("hover_pressed", UiTheme.Pressed(face, Ui.PrimaryPress, UiTheme.PrimaryShadow));
         logo.Pressed += _shell.OpenPause;
         row.AddChild(logo);
-        row.AddChild(new Control { CustomMinimumSize = new Vector2(4, 0) });
+        row.AddChild(DemoTag());
+        row.AddChild(new Control { CustomMinimumSize = new Vector2(4, 0), MouseFilter = Control.MouseFilterEnum.Ignore });
 
-        _date = Readout(Strings.ReadoutDate, 124);
-        _treasury = Readout(Strings.ReadoutTreasury, 112);
-        _perMonth = Readout(Strings.ReadoutPerMonth, 96);
-        _population = Readout(Strings.ReadoutPopulation, 96);
+        _date = Readout(Strings.ReadoutDate, 80, UiTheme.LcdSmall);
+        _treasury = Readout(Strings.ReadoutTreasury, 76, UiTheme.LcdSmall);
+        _perMonth = Readout(Strings.ReadoutPerMonth, 64, UiTheme.LcdSmall);
+        _population = Readout(Strings.ReadoutPopulation, 64, UiTheme.LcdSmall);
         foreach (var r in new[] { _date, _treasury, _perMonth, _population }) row.AddChild(r.Root);
 
         row.AddChild(Spacer());
-        row.AddChild(MenuButton("budget", Strings.BudgetButton, () => { _saves.Close(); _budget.Toggle(); }));
-        row.AddChild(MenuButton("save", Strings.SaveButton, () => { _budget.Close(); _saves.Toggle(); }));
+        var menu = Row(2,
+            MenuButton("budget", Strings.BudgetButton, () => { _saves.Close(); _budget.Toggle(); }),
+            MenuButton("save", Strings.SaveButton, () => { _budget.Close(); _saves.Toggle(); }),
+            MenuButton("settings", Strings.SettingsButton, () => { _budget.Close(); _saves.Close(); _shell.OpenSettings(); }));
+        menu.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        row.AddChild(menu);
+    }
+
+    // The small outlined tag beside the logo: this is the demo build.
+    private static PanelContainer DemoTag()
+    {
+        var label = Upper(Strings.DemoTag, UiTheme.Micro, Ui.Primary);
+        label.AddThemeFontSizeOverride("font_size", UiTheme.FontMicro - 1);
+        var tag = Box(UiTheme.Box(Ui.PanelHi, Ui.Ink, UiTheme.Border, 3, 0, 5, 1), label);
+        tag.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        return tag;
     }
 
     private Button MenuButton(string icon, string label, System.Action onPress)
     {
         var button = new Button
         {
-            ThemeTypeVariation = UiTheme.ToolButton,
+            ThemeTypeVariation = UiTheme.BarButton,
+            Icon = UiIcons.Get(icon),
+            Text = label,
             FocusMode = Control.FocusModeEnum.None,
             TooltipText = label,
             SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+            CustomMinimumSize = new Vector2(28, 28),
+            IconAlignment = HorizontalAlignment.Left,
         };
-        button.AddThemeStyleboxOverride("normal", UiTheme.Box(Ui.PanelHi, Ui.Ink, 2, 6, UiTheme.ControlShadow));
-        button.AddThemeStyleboxOverride("hover", UiTheme.Box(Ui.PanelLo, Ui.Ink, 2, 6, UiTheme.ControlShadow));
-        button.AddThemeStyleboxOverride("pressed", UiTheme.Pressed(UiTheme.Box(Ui.PanelLo, Ui.Ink, 2, 6, UiTheme.ControlShadow), Ui.PanelLo, UiTheme.ControlShadow));
         button.Pressed += onPress;
-        var caption = Upper(label, UiTheme.Micro, Ui.Ink);
-        caption.HorizontalAlignment = HorizontalAlignment.Center;
-        caption.AddThemeFontSizeOverride("font_size", 9);
-        var inner = Column(1, UiIcons.Rect(icon, Ui.Ink, 22), caption);
-        inner.Alignment = BoxContainer.AlignmentMode.Center;
-        inner.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        button.AddChild(inner);
-        _menuLabels.Add(caption);
-        _menuButtons.Add(button);
+        _menuButtons.Add((button, label));
         return button;
     }
 
@@ -318,7 +335,7 @@ public partial class Hud : CanvasLayer
     }
 
     /// <summary>The treasury's three looks: normal, low (under $1,000) and in debt (below $0).</summary>
-    public static void ShowTreasury(Readout r, long funds, bool captions, int padX = 10, int padY = 0)
+    public static void ShowTreasury(Readout r, long funds, bool captions, int padX = 6, int padY = 0)
     {
         r.Value.Text = Strings.Money(funds);
         if (funds < 0)
@@ -343,11 +360,11 @@ public partial class Hud : CanvasLayer
 
     private void BuildPalette()
     {
-        _palette = Box(UiTheme.PanelBox(6));
+        _palette = Box(UiTheme.PanelBox(3));
         _palette.MouseFilter = Control.MouseFilterEnum.Stop;
         _root.AddChild(_palette);
         _panels.Add(_palette);
-        var column = Column(4);
+        var column = Column(2);
         _palette.AddChild(column);
 
         column.AddChild(ToolButton([Query], group: false));
@@ -372,7 +389,7 @@ public partial class Hud : CanvasLayer
             ToggleMode = true,
             FocusMode = Control.FocusModeEnum.None,
             TooltipText = group ? (members == PowerTools ? Strings.PowerGroup : Strings.ZonesGroup) : Strings.ToolTip(first.Key, first.Kind is { } k ? Strings.ToolName(k) : Strings.QueryName),
-            CustomMinimumSize = new Vector2(46, 46),
+            CustomMinimumSize = new Vector2(UiTheme.ToolButtonSize, UiTheme.ToolButtonSize),
         };
         if (group)
         {
@@ -389,10 +406,14 @@ public partial class Hud : CanvasLayer
 
     private void BuildFlyout(ToolSpec[] members, string title)
     {
-        var flyout = Box(UiTheme.PanelBox(8));
+        var flyout = Box(UiTheme.PanelBox(5));
         flyout.MouseFilter = Control.MouseFilterEnum.Stop;
         flyout.Visible = false;
-        var column = Column(4, Upper(title, UiTheme.Overline));
+        var heading = Upper(title, UiTheme.Micro);
+        var headingMargin = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        headingMargin.AddThemeConstantOverride("margin_left", 4);
+        headingMargin.AddChild(heading);
+        var column = Column(2, headingMargin);
         flyout.AddChild(column);
         var prices = _city.Sim.Prices;
         foreach (var spec in members)
@@ -403,7 +424,7 @@ public partial class Hud : CanvasLayer
                 ThemeTypeVariation = UiTheme.ToolButton,
                 ToggleMode = true,
                 FocusMode = Control.FocusModeEnum.None,
-                CustomMinimumSize = new Vector2(224, 40),
+                CustomMinimumSize = new Vector2(196, 30),
                 TooltipText = Strings.ToolTip(spec.Key, Strings.ToolName(kind)),
             };
             var swatch = ToolSwatch(spec);
@@ -412,11 +433,11 @@ public partial class Hud : CanvasLayer
             var cost = Text(Strings.ToolCost(prices.Build(kind), perTile: kind != TileKind.PowerPlant), UiTheme.LcdSmall, Ui.Primary);
             var key = Text(spec.Key, UiTheme.LcdSmall, Ui.Muted);
             key.CustomMinimumSize = new Vector2(12, 0);
-            var content = Row(10, swatch, name, Spacer(), cost, key);
+            var content = Row(8, swatch, name, Spacer(), cost, key);
             var margin = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
             margin.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-            margin.AddThemeConstantOverride("margin_left", 6);
-            margin.AddThemeConstantOverride("margin_right", 8);
+            margin.AddThemeConstantOverride("margin_left", 4);
+            margin.AddThemeConstantOverride("margin_right", 6);
             margin.AddChild(content);
             row.AddChild(margin);
             row.Pressed += () =>
@@ -442,10 +463,10 @@ public partial class Hud : CanvasLayer
 
     private static PanelContainer ToolSwatch(ToolSpec spec) => spec.Kind switch
     {
-        TileKind.Residential => Swatch(Ui.ZoneR, 28, icon: "R"),
-        TileKind.Commercial => Swatch(Ui.ZoneC, 28, icon: "C"),
-        TileKind.Industrial => Swatch(Ui.ZoneI, 28, icon: "I", onColor: Ui.Ink),
-        _ => Swatch(Ui.PowerSwatch, 28, icon: spec.Icon, onColor: Ui.Ink),
+        TileKind.Residential => Swatch(Ui.ZoneR, 22, icon: "R"),
+        TileKind.Commercial => Swatch(Ui.ZoneC, 22, icon: "C"),
+        TileKind.Industrial => Swatch(Ui.ZoneI, 22, icon: "I", onColor: Ui.Ink),
+        _ => Swatch(Ui.PowerSwatch, 22, icon: spec.Icon, onColor: Ui.Ink),
     };
 
     private void ToggleFlyout(ToolSpec[] members)
@@ -470,13 +491,15 @@ public partial class Hud : CanvasLayer
 
     private void BuildHint()
     {
-        _hintCard = new PanelContainer { ThemeTypeVariation = UiTheme.CardPanel, MouseFilter = Control.MouseFilterEnum.Stop, CustomMinimumSize = new Vector2(260, 0) };
-        _hintName = Text("", UiTheme.Heading);
-        _hintCost = Text("", UiTheme.LcdLabel, Ui.Primary, HorizontalAlignment.Right);
-        _hintText = Text("", UiTheme.Small, Ui.Ink);
+        _hintCard = new PanelContainer { ThemeTypeVariation = UiTheme.CardPanel, MouseFilter = Control.MouseFilterEnum.Stop, CustomMinimumSize = new Vector2(232, 0) };
+        _hintName = Text("", UiTheme.Strong);
+        _hintCost = Text("", UiTheme.LcdSmall, Ui.Primary, HorizontalAlignment.Right);
+        _hintCost.AddThemeFontSizeOverride("font_size", UiTheme.FontLcdSmall - 2);
+        _hintText = Text("", UiTheme.Small, Ui.Muted);
         _hintText.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        _hintText.CustomMinimumSize = new Vector2(236, 0);
-        _hintCard.AddChild(Column(2, Row(8, _hintName, Spacer(), _hintCost), _hintText));
+        _hintText.CustomMinimumSize = new Vector2(212, 0);
+        var top = Row(8, _hintName, Spacer(), _hintCost);
+        _hintCard.AddChild(Column(0, top, _hintText));
         _root.AddChild(_hintCard);
         _panels.Add(_hintCard);
     }
@@ -522,7 +545,7 @@ public partial class Hud : CanvasLayer
     private void BuildCostTag()
     {
         _costText = Text("", UiTheme.LcdSmall);
-        _costTag = Box(UiTheme.WellBox(padX: 6), _costText);
+        _costTag = Box(UiTheme.WellBox(padX: 5), _costText);
         _costTag.Visible = false;
         _root.AddChild(_costTag);
     }
@@ -537,7 +560,7 @@ public partial class Hud : CanvasLayer
         _costTag.Visible = true;
         _costText.Text = Strings.Money(quote.Cost);
         _costText.AddThemeColorOverride("font_color", short_ ? Ui.DebtText : Ui.LcdText);
-        _costTag.AddThemeStyleboxOverride("panel", short_ ? UiTheme.WellBox(Ui.DebtWell, ring: Ui.Danger, padX: 6) : UiTheme.WellBox(padX: 6));
+        _costTag.AddThemeStyleboxOverride("panel", short_ ? UiTheme.WellBox(Ui.DebtWell, ring: Ui.Danger, padX: 5) : UiTheme.WellBox(padX: 5));
         _costTag.ResetSize();
         _costTag.Position = (GetViewport().GetMousePosition() / _scale + new Vector2(18, 14)).Floor();
     }
@@ -547,7 +570,7 @@ public partial class Hud : CanvasLayer
     private void BuildBottomBar()
     {
         var style = UiTheme.Box(Ui.Panel, Ui.Ink, 0, 0, 0, Edge, 0);
-        style.BorderWidthTop = 2;
+        style.BorderWidthTop = UiTheme.Border;
         var bar = Box(style);
         bar.MouseFilter = Control.MouseFilterEnum.Stop;
         bar.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomWide);
@@ -556,29 +579,30 @@ public partial class Hud : CanvasLayer
         _root.AddChild(bar);
         _panels.Add(bar);
 
-        var row = Row(16);
+        var row = Row(10);
         bar.AddChild(row);
 
-        // R/C/I demand on the LCD.
-        var bars = Row(10);
+        // R/C/I demand on the LCD: three slim bars over tiny letters.
+        var bars = Row(4);
         var zones = new[] { (ZoneKind.Residential, "R"), (ZoneKind.Commercial, "C"), (ZoneKind.Industrial, "I") };
         for (int i = 0; i < 3; i++)
         {
             var (zone, letter) = zones[i];
             _rci[i] = new RciBar { Color = Ui.ZoneLcd(zone) };
             var label = Text(letter, UiTheme.LcdSmall, Ui.ZoneLcd(zone), HorizontalAlignment.Center);
-            label.AddThemeConstantOverride("line_spacing", 0);
-            bars.AddChild(Column(0, _rci[i], label));
+            label.AddThemeFontSizeOverride("font_size", 12);
+            label.AddThemeConstantOverride("line_spacing", -4);
+            bars.AddChild(Column(-2, _rci[i], label));
         }
-        var well = UiTheme.WellBox(padX: 10, padY: 3);
-        well.BorderWidthTop = 2;
+        var well = UiTheme.WellBox(padX: 5, padY: 1);
         var rciBox = Box(well, bars);
         rciBox.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        rciBox.MouseFilter = Control.MouseFilterEnum.Pass;
         rciBox.TooltipText = "R C I demand";
         row.AddChild(rciBox);
 
-        // Pause / Snail / Fox / Falcon.
-        var group = Box(UiTheme.Box(Ui.Ink, Ui.Ink, 2, 6, UiTheme.ControlShadow));
+        // Pause / Snail / Fox / Falcon: icons, the selected one with its name.
+        var group = Box(UiTheme.Box(Ui.Ink, Ui.Ink, UiTheme.Border, UiTheme.ButtonRadius, UiTheme.ControlShadow));
         group.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         var cells = Row(0);
         group.AddChild(cells);
@@ -589,14 +613,12 @@ public partial class Hud : CanvasLayer
             var cell = new Button
             {
                 ThemeTypeVariation = UiTheme.SegmentButton,
-                Text = Strings.SpeedNames[i],
                 Icon = UiIcons.Get(icons[i]),
                 IconAlignment = HorizontalAlignment.Center,
-                VerticalIconAlignment = VerticalAlignment.Top,
                 ToggleMode = true,
                 FocusMode = Control.FocusModeEnum.None,
                 TooltipText = Strings.SpeedTips[i],
-                CustomMinimumSize = new Vector2(62, 42),
+                CustomMinimumSize = new Vector2(UiTheme.SpeedCellWidth, UiTheme.SpeedCellHeight),
             };
             UiTheme.StyleSegment(cell, first: i == 0, last: i == icons.Length - 1);
             cell.Pressed += () =>
@@ -616,7 +638,17 @@ public partial class Hud : CanvasLayer
         _rci[1].Demand = sim.Demand.Commercial;
         _rci[2].Demand = sim.Demand.Industrial;
         for (int i = 0; i < _speedButtons.Count; i++)
-            _speedButtons[i].SetPressedNoSignal(i == 0 ? _city.Paused : !_city.Paused && i - 1 == _city.SpeedIndex);
+        {
+            var cell = _speedButtons[i];
+            bool on = i == 0 ? _city.Paused : !_city.Paused && i - 1 == _city.SpeedIndex;
+            cell.SetPressedNoSignal(on);
+            string text = on ? Strings.SpeedNames[i] : "";
+            if (cell.Text != text)
+            {
+                cell.Text = text;
+                cell.IconAlignment = on ? HorizontalAlignment.Left : HorizontalAlignment.Center;
+            }
+        }
     }
 
     // --- query card ---
@@ -654,14 +686,14 @@ public partial class Hud : CanvasLayer
             _toasts.RemoveChild(oldest);
             oldest.QueueFree();
         }
-        var icon = Swatch(problem ? Ui.Accent : Ui.Primary, 28, icon: problem ? "warning" : "check", onColor: Ui.OnPrimary);
-        icon.AddThemeStyleboxOverride("panel", UiTheme.Box(problem ? Ui.Accent : Ui.Primary, Ui.Ink, 2, 14));
+        var icon = Swatch(problem ? Ui.Accent : Ui.Primary, 22, icon: problem ? "warning" : "check", onColor: Ui.OnPrimary);
+        icon.AddThemeStyleboxOverride("panel", UiTheme.Box(problem ? Ui.Accent : Ui.Primary, Ui.Ink, UiTheme.Border, 11));
         icon.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         var label = Text(text, UiTheme.Strong);
         label.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        var style = UiTheme.Box(Ui.PanelHi, Ui.Ink, 2, 22, UiTheme.PanelShadow, 8, 6);
-        style.ContentMarginRight = 16;
-        var toast = Box(style, Row(10, icon, label));
+        var style = UiTheme.Box(Ui.PanelHi, Ui.Ink, UiTheme.Border, 16, UiTheme.PanelShadow, 5, 4);
+        style.ContentMarginRight = 12;
+        var toast = Box(style, Row(8, icon, label));
         toast.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
         _toasts.AddChild(toast);
         var tween = toast.CreateTween();
@@ -671,7 +703,7 @@ public partial class Hud : CanvasLayer
     }
 }
 
-/// <summary>One demand bar on the LCD: a 14 x 30 track with a zero line; the bar grows up or down from it, 15 px at full demand.</summary>
+/// <summary>One demand bar on the LCD: an 8 x 18 track with a zero line; the bar grows up or down from it, 9 px at full demand.</summary>
 public partial class RciBar : Control
 {
     private int _demand;
@@ -686,7 +718,7 @@ public partial class RciBar : Control
 
     public RciBar()
     {
-        CustomMinimumSize = new Vector2(14, 30);
+        CustomMinimumSize = new Vector2(8, 18);
         MouseFilter = MouseFilterEnum.Ignore;
         SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
     }
@@ -695,7 +727,7 @@ public partial class RciBar : Control
     {
         DrawRect(new Rect2(Vector2.Zero, Size), Palette.Ui.LcdTrack);
         float mid = Size.Y / 2;
-        float height = Mathf.Clamp(Mathf.Abs(_demand) / 1000f, 0, 1) * 15f;
+        float height = Mathf.Clamp(Mathf.Abs(_demand) / 1000f, 0, 1) * (Size.Y / 2);
         if (height > 0)
             DrawRect(_demand > 0 ? new Rect2(0, mid - height, Size.X, height) : new Rect2(0, mid, Size.X, height), Color);
         DrawLine(new Vector2(0, mid), new Vector2(Size.X, mid), Palette.Ui.LcdText.Darkened(0.35f), 1);
@@ -716,7 +748,7 @@ public partial class CornerMark : Control
         var parent = GetParent<Button>();
         var color = parent.ButtonPressed ? Palette.Ui.OnPrimary : Palette.Ui.Ink;
         var s = Size;
-        DrawColoredPolygon([new Vector2(s.X - 4, s.Y - 10), new Vector2(s.X - 4, s.Y - 4), new Vector2(s.X - 10, s.Y - 4)], color);
+        DrawColoredPolygon([new Vector2(s.X - 3, s.Y - 8), new Vector2(s.X - 3, s.Y - 3), new Vector2(s.X - 8, s.Y - 3)], color);
     }
 
     public override void _Process(double delta) => QueueRedraw();
