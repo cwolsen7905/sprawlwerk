@@ -514,7 +514,11 @@ public static class UiScale
 public static class UiSettings
 {
     public static readonly float[] Sizes = [0.8f, 0.9f, 1f, 1.1f, 1.25f, 1.5f];
-    public const float DefaultSize = 0.9f;
+    /// <summary>
+    /// 100%: the compact design pass made the panels small enough that the old
+    /// 90% default (which made up for the bulky first pass) is no longer needed.
+    /// </summary>
+    public const float DefaultSize = 1f;
     private const string SettingsPath = "user://settings.cfg";
     private const string Section = "interface";
     private const string Key = "size";
