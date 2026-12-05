@@ -20,6 +20,12 @@ namespace SprawlWerk;
 /// </summary>
 public partial class QueryCard : PanelContainer
 {
+    /// <summary>The card's width (was 280).</summary>
+    private const int Width = 244;
+    private const int SwatchSize = 20;  // was 24
+    private const int PadX = 10;        // was 12
+    private const int PadY = 7;         // was 10
+
     private readonly Action _close;
     private VBoxContainer _column = null!;
     private TileReport? _shown;
@@ -30,7 +36,7 @@ public partial class QueryCard : PanelContainer
     {
         MouseFilter = MouseFilterEnum.Stop;
         AddThemeStyleboxOverride("panel", UiTheme.Box(Ui.Panel, Ui.Ink, UiTheme.PanelBorder, UiTheme.PanelRadius, UiTheme.PanelShadow));
-        CustomMinimumSize = new Vector2(280, 0);
+        CustomMinimumSize = new Vector2(Width, 0);
         _column = Column(0);
         AddChild(_column);
     }
@@ -69,12 +75,12 @@ public partial class QueryCard : PanelContainer
         switch (r.Status)
         {
             case TileStatus.Healthy:
-                Header(Swatch(Ui.Zone(zone), 24, ZoneLetter(zone), onColor: Ui.OnZone(zone)), name, subtitle);
+                Header(Swatch(Ui.Zone(zone), SwatchSize, ZoneLetter(zone), onColor: Ui.OnZone(zone)), name, subtitle);
                 Body(Text(Strings.Occupants(zone, r.Occupants), UiTheme.Strong));
                 return;
 
             case TileStatus.Abandoned:
-                Header(Swatch(Ui.AbandonedSwatch, 24, ZoneLetter(zone)), Strings.AbandonedTitle(zone), subtitle);
+                Header(Swatch(Ui.AbandonedSwatch, SwatchSize, ZoneLetter(zone)), Strings.AbandonedTitle(zone), subtitle);
                 Status(Ui.AbandonedBg, Ui.OnPrimary, "abandoned",
                     r.Reason == DeclineReason.None ? Strings.AbandonedRecovering : Strings.AbandonedOver(Strings.Why(r.Reason)),
                     r.Reason == DeclineReason.None ? Strings.TenantsReturning : Strings.FixEveryRedLine);
@@ -83,7 +89,7 @@ public partial class QueryCard : PanelContainer
                 return;
 
             case TileStatus.AtRisk:
-                Header(Swatch(Ui.Zone(zone), 24, ZoneLetter(zone), onColor: Ui.OnZone(zone)), name, subtitle);
+                Header(Swatch(Ui.Zone(zone), SwatchSize, ZoneLetter(zone), onColor: Ui.OnZone(zone)), name, subtitle);
                 Status(Ui.RiskBg, Ui.Ink, "warning",
                     Strings.AtRisk(r.Reason == DeclineReason.None ? Strings.BadMonths : Strings.Why(r.Reason)), null);
                 Checklist(r, zone, reach, sim);
@@ -91,7 +97,7 @@ public partial class QueryCard : PanelContainer
                 return;
 
             default: // an empty lot
-                Header(Swatch(Ui.Zone(zone), 24, ZoneLetter(zone), onColor: Ui.OnZone(zone)), name, subtitle);
+                Header(Swatch(Ui.Zone(zone), SwatchSize, ZoneLetter(zone), onColor: Ui.OnZone(zone)), name, subtitle);
                 if (r.Status == TileStatus.EmptyReady)
                     Status(Ui.OkBg, Ui.Ink, "check", Strings.ReadyToGrow, Strings.ReadyToGrowSub);
                 else
@@ -119,39 +125,39 @@ public partial class QueryCard : PanelContainer
 
     private static Control TileSwatch(TileKind kind) => kind switch
     {
-        TileKind.Road => Swatch(Ui.RoadSwatch, 24, "="),
-        TileKind.PowerLine or TileKind.RoadWithLine => Swatch(Ui.PowerSwatch, 24, "L", onColor: Ui.Ink),
-        TileKind.PowerPlant => Swatch(Ui.PowerSwatch, 24, icon: "plant", onColor: Ui.Ink),
-        TileKind.Water => Swatch(Palette.Water, 24, "~"),
-        _ => Swatch(Ui.PanelLo, 24, "×", onColor: Ui.Ink),
+        TileKind.Road => Swatch(Ui.RoadSwatch, SwatchSize, "="),
+        TileKind.PowerLine or TileKind.RoadWithLine => Swatch(Ui.PowerSwatch, SwatchSize, "L", onColor: Ui.Ink),
+        TileKind.PowerPlant => Swatch(Ui.PowerSwatch, SwatchSize, icon: "plant", onColor: Ui.Ink),
+        TileKind.Water => Swatch(Palette.Water, SwatchSize, "~"),
+        _ => Swatch(Ui.PanelLo, SwatchSize, "×", onColor: Ui.Ink),
     };
 
     private void Header(Control swatch, string title, string subtitle)
     {
-        var style = UiTheme.Box(Ui.Ink, Ui.Ink, 0, 0, 0, 10, 8);
-        style.CornerRadiusTopLeft = style.CornerRadiusTopRight = UiTheme.PanelRadius - 2;
+        var style = UiTheme.Box(Ui.Ink, Ui.Ink, 0, 0, 0, 8, 5);
+        style.CornerRadiusTopLeft = style.CornerRadiusTopRight = UiTheme.PanelRadius - UiTheme.Border;
         var close = new Button
         {
             ThemeTypeVariation = UiTheme.ToolButton,
             Icon = UiIcons.Get("cross"),
-            CustomMinimumSize = new Vector2(28, 28),
+            CustomMinimumSize = new Vector2(UiTheme.CloseButtonSize, UiTheme.CloseButtonSize),
             FocusMode = FocusModeEnum.None,
             IconAlignment = HorizontalAlignment.Center,
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
         };
         close.AddThemeColorOverride("icon_normal_color", Ui.OnPrimary);
         close.AddThemeColorOverride("icon_hover_color", Ui.Ink);
-        close.AddThemeConstantOverride("icon_max_width", 16);
+        close.AddThemeConstantOverride("icon_max_width", 12);
         close.Pressed += _close;
         swatch.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         var titles = Column(0, Text(title, UiTheme.Strong, Ui.OnPrimary), Text(subtitle, UiTheme.Small, Ui.ToggleOff));
         titles.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        _column.AddChild(Box(style, Row(10, swatch, titles, close)));
+        _column.AddChild(Box(style, Row(8, swatch, titles, close)));
     }
 
     private void Status(Color bg, Color fg, string icon, string text, string? sub)
     {
-        var style = UiTheme.Box(bg, Ui.Ink, 0, 0, 0, 12, 8);
+        var style = UiTheme.Box(bg, Ui.Ink, 0, 0, 0, PadX, PadY - 1);
         style.BorderWidthBottom = 1;
         style.BorderColor = Ui.Divider;
         var lines = Column(1, Text(text, UiTheme.Strong, fg));
@@ -159,17 +165,17 @@ public partial class QueryCard : PanelContainer
         {
             var subLabel = Text(sub, UiTheme.Small, fg);
             subLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-            subLabel.CustomMinimumSize = new Vector2(220, 0);
+            subLabel.CustomMinimumSize = new Vector2(Width - 2 * PadX - 24, 0);
             lines.AddChild(subLabel);
         }
-        var mark = UiIcons.Rect(icon, fg, 18);
+        var mark = UiIcons.Rect(icon, fg, 16);
         mark.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         _column.AddChild(Box(style, Row(8, mark, lines)));
     }
 
     private void Checklist(TileReport r, ZoneKind zone, int reach, Simulation sim)
     {
-        var list = Column(8);
+        var list = Column(6);
         // An empty lot grows only with demand above zero; a built one declines only when it is low.
         int floor = r.BuildingTypeId is null ? 0 : sim.Growth.DeclineDemand;
         int demand = r.ZoneDemand ?? 0;
@@ -188,7 +194,7 @@ public partial class QueryCard : PanelContainer
         {
             var fixLabel = Text(fix, UiTheme.Small);
             fixLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-            fixLabel.CustomMinimumSize = new Vector2(200, 0);
+            fixLabel.CustomMinimumSize = new Vector2(Width - 2 * PadX - 24, 0);
             lines.AddChild(fixLabel);
         }
         return Row(8, Mark(ok), lines);
@@ -197,10 +203,10 @@ public partial class QueryCard : PanelContainer
     private void Body(Control content)
     {
         var margin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
-        margin.AddThemeConstantOverride("margin_left", 12);
-        margin.AddThemeConstantOverride("margin_right", 12);
-        margin.AddThemeConstantOverride("margin_top", 10);
-        margin.AddThemeConstantOverride("margin_bottom", 10);
+        margin.AddThemeConstantOverride("margin_left", PadX);
+        margin.AddThemeConstantOverride("margin_right", PadX);
+        margin.AddThemeConstantOverride("margin_top", PadY);
+        margin.AddThemeConstantOverride("margin_bottom", PadY);
         margin.AddChild(content);
         _column.AddChild(margin);
     }

@@ -51,14 +51,14 @@ public static class UiKit
 
     public static Control Spacer() => new() { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
 
-    /// <summary>A horizontal rule: hairline dividers between rows, 2 px ink under column headings.</summary>
+    /// <summary>A horizontal rule: hairline dividers between rows, ink under column headings.</summary>
     public static ColorRect Rule(Color color, int thickness = 1) =>
         new() { Color = color, CustomMinimumSize = new Vector2(0, thickness), MouseFilter = Control.MouseFilterEnum.Ignore };
 
     /// <summary>A colour swatch with an ink border and a letter or icon on it.</summary>
     public static PanelContainer Swatch(Color color, int size, string? letter = null, string? icon = null, Color? onColor = null)
     {
-        var box = Box(UiTheme.Box(color, Ui.Ink, 2, 4));
+        var box = Box(UiTheme.Box(color, Ui.Ink, UiTheme.Border, 3));
         box.CustomMinimumSize = new Vector2(size, size);
         var fg = onColor ?? Colors.White;
         if (icon is not null)
@@ -76,15 +76,15 @@ public static class UiKit
         return box;
     }
 
-    /// <summary>An 18 px pass/fail circle with a check or a cross.</summary>
+    /// <summary>A 16 px pass/fail circle with a check or a cross.</summary>
     public static PanelContainer Mark(bool ok)
     {
-        var style = UiTheme.Box(ok ? Ui.Primary : Ui.Danger, Ui.Ink, 0, 9);
+        var style = UiTheme.Box(ok ? Ui.Primary : Ui.Danger, Ui.Ink, 0, 8);
         var box = Box(style);
-        box.CustomMinimumSize = new Vector2(18, 18);
+        box.CustomMinimumSize = new Vector2(16, 16);
         box.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
         var center = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        center.AddChild(UiIcons.Rect(ok ? "check" : "cross", Ui.OnPrimary, 13));
+        center.AddChild(UiIcons.Rect(ok ? "check" : "cross", Ui.OnPrimary, 11));
         box.AddChild(center);
         return box;
     }
@@ -96,13 +96,13 @@ public static class UiKit
         var value = Text("", valueStyle, align: HorizontalAlignment.Right);
         var well = Box(UiTheme.WellBox(), value);
         well.CustomMinimumSize = new Vector2(minWidth, 0);
-        var column = Column(1, label, well);
+        var column = Column(0, label, well);
         column.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         return new Readout(column, label, well, value);
     }
 
     /// <summary>
-    /// A centred window: ink backdrop at 55%, a panel at most 820 wide with a teal
+    /// A centred window: ink backdrop at 55%, a panel at most <see cref="WindowFrame.MaxWidth"/> wide with a teal
     /// header (title, an optional tag, a close button) and a scrolling body.
     /// </summary>
     public static WindowFrame Window(string title, Control? tag, Action close)
@@ -120,14 +120,14 @@ public static class UiKit
         var column = Column(0);
         panel.AddChild(column);
 
-        var head = UiTheme.Box(Ui.Primary, Ui.Ink, 0, 0, 0, 16, 10);
-        head.BorderWidthBottom = 2;
-        head.CornerRadiusTopLeft = head.CornerRadiusTopRight = UiTheme.PanelRadius - 2;
+        var head = UiTheme.Box(Ui.Primary, Ui.Ink, 0, 0, 0, 12, 6);
+        head.BorderWidthBottom = UiTheme.Border;
+        head.CornerRadiusTopLeft = head.CornerRadiusTopRight = UiTheme.PanelRadius - UiTheme.Border;
         var closeButton = new Button
         {
             ThemeTypeVariation = UiTheme.CloseButton,
             Icon = UiIcons.Get("cross"),
-            CustomMinimumSize = new Vector2(32, 32),
+            CustomMinimumSize = new Vector2(UiTheme.CloseButtonSize, UiTheme.CloseButtonSize),
             FocusMode = Control.FocusModeEnum.None,
             IconAlignment = HorizontalAlignment.Center,
             SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
@@ -135,7 +135,7 @@ public static class UiKit
         closeButton.Pressed += close;
         var titleLabel = Text(title, UiTheme.WindowTitle);
         titleLabel.VerticalAlignment = VerticalAlignment.Center;
-        var headRow = Row(12, titleLabel);
+        var headRow = Row(10, titleLabel);
         if (tag is not null)
         {
             tag.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
@@ -152,11 +152,11 @@ public static class UiKit
         };
         column.AddChild(scroll);
         var margin = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        foreach (var side in new[] { "left", "right" }) margin.AddThemeConstantOverride($"margin_{side}", 20);
-        margin.AddThemeConstantOverride("margin_top", 16);
-        margin.AddThemeConstantOverride("margin_bottom", 18);
+        foreach (var side in new[] { "left", "right" }) margin.AddThemeConstantOverride($"margin_{side}", 14);
+        margin.AddThemeConstantOverride("margin_top", 10);
+        margin.AddThemeConstantOverride("margin_bottom", 12);
         scroll.AddChild(margin);
-        var body = Column(16);
+        var body = Column(10);
         body.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         margin.AddChild(body);
 
@@ -166,10 +166,12 @@ public static class UiKit
     /// <summary>A small LCD tag, as on the window header ("SIM PAUSED").</summary>
     public static PanelContainer Tag(string text)
     {
-        var style = UiTheme.WellBox(padX: 8);
-        style.ContentMarginTop = 1;
+        var style = UiTheme.WellBox(padX: 6);
+        style.ContentMarginTop = 0;
         style.BorderWidthTop = 0;
-        return Box(style, Text(text, UiTheme.LcdSmall));
+        var label = Text(text, UiTheme.LcdSmall);
+        label.AddThemeFontSizeOverride("font_size", UiTheme.FontLcdSmall - 2);
+        return Box(style, label);
     }
 }
 
@@ -178,13 +180,19 @@ public sealed record Readout(VBoxContainer Root, Label Caption, PanelContainer W
 /// <summary>A window built by <see cref="UiKit.Window"/>: lay it out with <see cref="Fit"/> whenever the logical size changes.</summary>
 public sealed record WindowFrame(Control Root, PanelContainer Panel, ScrollContainer Scroll, VBoxContainer Body)
 {
-    /// <summary>Width min(820, W - 48), height at most H - 48, centred in a logical screen of this size.</summary>
+    /// <summary>The widest a window gets (was 820).</summary>
+    public const float MaxWidth = 700;
+
+    /// <summary>The space kept around a window (was 48).</summary>
+    public const float Margin = 32;
+
+    /// <summary>Width min(<see cref="MaxWidth"/>, W - margin), height at most H - margin, centred in a logical screen of this size.</summary>
     public void Fit(Vector2 screen)
     {
-        float width = Mathf.Min(820, screen.X - 48);
+        float width = Mathf.Min(MaxWidth, screen.X - Margin);
         var header = (Control)Panel.GetChild(0).GetChild(0);
         var content = (Control)Scroll.GetChild(0);
-        float room = screen.Y - 48 - header.GetCombinedMinimumSize().Y - UiTheme.PanelBorder * 2;
+        float room = screen.Y - Margin - header.GetCombinedMinimumSize().Y - UiTheme.PanelBorder * 2;
         float height = Mathf.Max(0, Mathf.Min(content.GetCombinedMinimumSize().Y, room));
         if (!Mathf.IsEqualApprox(Scroll.CustomMinimumSize.Y, height)) Scroll.CustomMinimumSize = new Vector2(0, height);
         Panel.CustomMinimumSize = new Vector2(width, 0);

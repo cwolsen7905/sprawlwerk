@@ -12,6 +12,7 @@ namespace SprawlWerk;
 /// save, a save from a newer game) show as text under the list; the city is
 /// never touched by a load that fails. All file I/O is in <see cref="SaveStore"/>;
 /// naming and header reading are in the simulation library, with tests.
+/// The shell sizes it to its scaled screen (<see cref="ShellMenu"/>).
 /// </summary>
 public partial class SaveBrowser : Control
 {
@@ -19,6 +20,8 @@ public partial class SaveBrowser : Control
 
     private static readonly Color ErrorColor = Palette.Ui.DangerText;
     private static readonly Color OkColor = Palette.Ui.Primary;
+    private const float Width = 440;      // was 520
+    private const float ListHeight = 180; // was 220
 
     private readonly CityController _city;
     private readonly List<SaveEntry> _entries = new();
@@ -48,7 +51,7 @@ public partial class SaveBrowser : Control
     {
         Visible = false;
         Theme = UiTheme.Theme;
-        SetAnchorsPreset(LayoutPreset.FullRect);
+        TextureFilter = TextureFilterEnum.LinearWithMipmaps;
 
         var dim = new ColorRect { Color = Palette.Ui.Backdrop };
         dim.SetAnchorsPreset(LayoutPreset.FullRect);
@@ -58,17 +61,17 @@ public partial class SaveBrowser : Control
         center.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(center);
 
-        var box = new VBoxContainer { CustomMinimumSize = new Vector2(520, 0) };
-        box.AddThemeConstantOverride("separation", 10);
+        var box = new VBoxContainer { CustomMinimumSize = new Vector2(Width, 0) };
+        box.AddThemeConstantOverride("separation", 8);
         var panel = new PanelContainer();
-        panel.AddThemeStyleboxOverride("panel", UiTheme.PanelBox(pad: 18));
+        panel.AddThemeStyleboxOverride("panel", UiTheme.Box(Palette.Ui.Panel, Palette.Ui.Ink, UiTheme.PanelBorder, UiTheme.PanelRadius, UiTheme.WindowShadow, 14, 12));
         center.AddChild(panel);
         panel.AddChild(box);
 
-        _heading = new Label { HorizontalAlignment = HorizontalAlignment.Center, ThemeTypeVariation = UiTheme.Heading };
+        _heading = new Label { ThemeTypeVariation = UiTheme.Heading };
         box.AddChild(_heading);
 
-        _list = new ItemList { CustomMinimumSize = new Vector2(0, 220) };
+        _list = new ItemList { CustomMinimumSize = new Vector2(0, ListHeight) };
         _list.ItemSelected += OnSelected;
         box.AddChild(_list);
 
@@ -80,6 +83,7 @@ public partial class SaveBrowser : Control
         box.AddChild(_status);
 
         var confirm = new HBoxContainer();
+        confirm.AddThemeConstantOverride("separation", 8);
         _confirmText = new Label { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         confirm.AddChild(_confirmText);
         confirm.AddChild(MakeButton(Strings.MenuYes, () => { var go = _confirmed; HideConfirm(); go?.Invoke(); }));
@@ -89,11 +93,13 @@ public partial class SaveBrowser : Control
         box.AddChild(confirm);
 
         var buttons = new HBoxContainer();
-        buttons.AddThemeConstantOverride("separation", 10);
+        buttons.AddThemeConstantOverride("separation", 8);
         _primary = MakeButton("", OnPrimary);
+        _primary.ThemeTypeVariation = UiTheme.PrimaryButton;
         _delete = MakeButton(Strings.MenuDelete, OnDelete);
         buttons.AddChild(_primary);
         buttons.AddChild(_delete);
+        buttons.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore });
         buttons.AddChild(MakeButton(Strings.MenuBack, Back));
         _buttons = buttons;
         box.AddChild(buttons);
@@ -236,6 +242,7 @@ public partial class SaveBrowser : Control
     private void SetStatus(string text, bool ok)
     {
         _status.Text = text;
+        _status.Visible = text.Length > 0;
         _status.AddThemeColorOverride("font_color", ok ? OkColor : ErrorColor);
     }
 }
