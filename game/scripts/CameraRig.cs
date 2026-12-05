@@ -176,9 +176,10 @@ public partial class CameraRig : Node3D
                 break;
 
             // Trackpad two-finger swipe: drags the ground; with Option (Alt) held,
-            // a sideways swipe turns the view a quarter turn.
+            // a sideways swipe turns the view a quarter turn. macOS pan gestures do not
+            // carry the modifier state, so the key itself is asked as well.
             case InputEventPanGesture swipe when !(PointerOverUi?.Invoke() ?? false):
-                if (swipe.AltPressed)
+                if (swipe.AltPressed || Input.IsKeyPressed(Key.Alt))
                 {
                     _swipeTurn += swipe.Delta.X;
                     if (Mathf.Abs(_swipeTurn) >= SwipePerTurn)
