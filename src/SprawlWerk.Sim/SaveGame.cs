@@ -26,6 +26,10 @@ public static class SaveGame
 {
     public const int CurrentVersion = 1;
 
+    /// <summary>Largest map a save may describe, per side and in total tiles; a damaged or hostile save must not make us allocate without bound.</summary>
+    public const int MaxSide = 1024;
+    public const int MaxTiles = 1024 * 1024;
+
     // Indexed by TileKind's position: new kinds go at the end of both, so
     // every older save reads exactly as before. '~' is water.
     private const string KindChars = ".RCI=-P+~";
@@ -151,8 +155,22 @@ public static class SaveGame
     /// <summary>What a save says about itself, read without building the city.</summary>
     public static SaveInfo ReadInfo(string json)
     {
-        var data = Upgrade(Parse(json));
+        try { return ReadInfoCore(json); }
+        catch (SaveFormatException) { throw; }
+        catch (Exception e) { throw new SaveFormatException($"the save could not be read: {e.Message}", e); }
+    }
+
+    private static void CheckSize(Data data)
+    {
         if (data.Width <= 0 || data.Height <= 0) throw new SaveFormatException("the map size is not positive");
+        if (data.Width > MaxSide || data.Height > MaxSide || (long)data.Width * data.Height > MaxTiles)
+            throw new SaveFormatException($"the map size {data.Width}x{data.Height} is too large (at most {MaxSide} per side)");
+    }
+
+    private static SaveInfo ReadInfoCore(string json)
+    {
+        var data = Upgrade(Parse(json));
+        CheckSize(data);
         if (data.Tick < 0) throw new SaveFormatException("the tick is negative");
         return new SaveInfo(data.Version, data.Width, data.Height, data.Tick, data.Funds, CityDate.FromTick(data.Tick));
     }
@@ -172,21 +190,35 @@ public static class SaveGame
 
     public static Simulation Deserialize(string json, PriceList? prices = null, PowerRules? power = null, Content.ContentSet? content = null)
     {
+        // Whatever goes wrong inside, the caller sees one exception type.
+        try { return DeserializeCore(json, prices, power, content); }
+        catch (SaveFormatException) { throw; }
+        catch (Exception e) { throw new SaveFormatException($"the save could not be loaded: {e.Message}", e); }
+    }
+
+    private static Simulation DeserializeCore(string json, PriceList? prices, PowerRules? power, Content.ContentSet? content)
+    {
         var data = Upgrade(Parse(json));
 
-        if (data.Width <= 0 || data.Height <= 0) throw new SaveFormatException("the map size is not positive");
+        CheckSize(data);
         if (data.Tick < 0) throw new SaveFormatException("the tick is negative");
         if (data.Kinds is null || data.Kinds.Length != data.Height) throw new SaveFormatException("the tile rows do not match the map height");
         if (data.Heights is null || data.Heights.Length != data.Height) throw new SaveFormatException("the height rows do not match the map height");
 
+        // Every row is checked before anything is allocated for the city.
+        for (int y = 0; y < data.Height; y++)
+        {
+            if (data.Kinds[y] is not { } r || r.Length != data.Width)
+                throw new SaveFormatException($"tile row {y} does not match the map width");
+            if (data.Heights[y] is not { } h || h.Length != data.Width)
+                throw new SaveFormatException($"height row {y} does not match the map width");
+        }
+
         var sim = new Simulation(data.Width, data.Height, 0, prices, power, content);
         for (int y = 0; y < data.Height; y++)
         {
-            if (data.Kinds[y] is not { } row || row.Length != data.Width)
-                throw new SaveFormatException($"tile row {y} does not match the map width");
-            if (data.Heights[y] is not { } hs || hs.Length != data.Width)
-                throw new SaveFormatException($"height row {y} does not match the map width");
-
+            var row = data.Kinds[y];
+            var hs = data.Heights[y];
             for (int x = 0; x < data.Width; x++)
             {
                 int kind = KindChars.IndexOf(row[x]);
