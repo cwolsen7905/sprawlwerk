@@ -163,4 +163,57 @@ public class SaveGameTests
     {
         Assert.Throws<SaveFormatException>(() => SaveGame.Deserialize(json));
     }
+
+    private static string Header(long width, long height, string rest = "") =>
+        $"{{\"Version\":1,\"Width\":{width},\"Height\":{height},\"Tick\":0,\"Funds\":0{rest}}}";
+
+    [Fact]
+    public void A_huge_width_is_refused_before_anything_is_allocated()
+    {
+        var json = Header(2_000_000_000, 1, ",\"Kinds\":[\"..\"],\"Heights\":[[0,0]]");
+        var e = Assert.Throws<SaveFormatException>(() => SaveGame.Deserialize(json));
+        Assert.Contains("too large", e.Message);
+    }
+
+    [Fact]
+    public void A_size_whose_product_overflows_int_is_refused()
+    {
+        var json = Header(70_000, 70_000);
+        Assert.Throws<SaveFormatException>(() => SaveGame.Deserialize(json));
+    }
+
+    [Fact]
+    public void Each_side_and_the_total_are_capped()
+    {
+        // One tile over the per-side cap on either axis is refused.
+        Assert.Throws<SaveFormatException>(() => SaveGame.Deserialize(Header(SaveGame.MaxSide + 1, 1)));
+        Assert.Throws<SaveFormatException>(() => SaveGame.Deserialize(Header(1, SaveGame.MaxSide + 1)));
+    }
+
+    [Fact]
+    public void A_ragged_row_is_refused_and_named()
+    {
+        var json = Header(2, 2, ",\"Kinds\":[\"..\",\"...\"],\"Heights\":[[0,0],[0,0]]");
+        var e = Assert.Throws<SaveFormatException>(() => SaveGame.Deserialize(json));
+        Assert.Contains("row 1", e.Message);
+
+        var heights = Header(2, 2, ",\"Kinds\":[\"..\",\"..\"],\"Heights\":[[0,0],[0]]");
+        Assert.Contains("row 1", Assert.Throws<SaveFormatException>(() => SaveGame.Deserialize(heights)).Message);
+    }
+
+    [Theory]
+    [InlineData(2_000_000_000, 1)]
+    [InlineData(70_000, 70_000)]
+    [InlineData(1025, 1)]
+    public void ReadInfo_refuses_an_oversize_map(long width, long height)
+    {
+        Assert.Throws<SaveFormatException>(() => SaveGame.ReadInfo(Header(width, height)));
+    }
+
+    [Fact]
+    public void The_largest_allowed_map_still_reads()
+    {
+        var info = SaveGame.ReadInfo(Header(SaveGame.MaxSide, SaveGame.MaxSide));
+        Assert.Equal(SaveGame.MaxSide, info.Width);
+    }
 }
