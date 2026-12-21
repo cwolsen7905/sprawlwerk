@@ -32,6 +32,8 @@ public partial class CityController : Node
     /// <summary>A new, blank city's size. The demo is <see cref="DemoCities.CoastalSize"/> (map size is still open).</summary>
     public const int MapSize = 32;
     private const double SecondsPerTick = 0.25;
+    // Most ticks one frame may run; past this the owed time is dropped, so a long stall can't snowball.
+    private const int MaxTicksPerFrame = 5;
     private const string QuickSavePath = "user://quicksave.json";
     private static readonly int[] Speeds = [1, 2, 4];
 
@@ -113,14 +115,23 @@ public partial class CityController : Node
         // Fixed-rate simulation ticks, independent of frame rate.
         // Speed only changes how fast time is fed in; each tick is the same.
         if (Active && !_paused) _tickAccumulator += delta * Speeds[_speedIndex];
-        while (_tickAccumulator >= SecondsPerTick)
+        int ticks = 0;
+        bool autosaveDue = false;
+        while (_tickAccumulator >= SecondsPerTick && ticks < MaxTicksPerFrame)
         {
             long before = _sim.Tick;
             _sim.Step();
             _tickAccumulator -= SecondsPerTick;
-            if (Autosave.IsDue(before, _sim.Tick)) AutosaveNow();
+            ticks++;
+            autosaveDue |= Autosave.IsDue(before, _sim.Tick);
             NoteOutcomes();
         }
+
+        // Out of budget: drop the rest of the debt, keeping at most one tick owed.
+        if (_tickAccumulator >= SecondsPerTick) _tickAccumulator = SecondsPerTick;
+
+        // One synchronous write per frame at most, after the ticks.
+        if (autosaveDue) AutosaveNow();
     }
 
     public override void _UnhandledInput(InputEvent @event)
