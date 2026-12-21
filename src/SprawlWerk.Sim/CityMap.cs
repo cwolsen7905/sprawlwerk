@@ -31,11 +31,56 @@ public sealed class CityMap
     }
 
     /// <summary>The four edge-adjacent neighbours that are on the map.</summary>
-    public IEnumerable<(int X, int Y)> Neighbours(int x, int y)
+    public NeighbourEnumerator Neighbours(int x, int y) => new(this, x, y);
+
+    /// <summary>Allocation-free enumeration of a tile's on-map edge neighbours.</summary>
+    public struct NeighbourEnumerator
     {
-        if (InBounds(x + 1, y)) yield return (x + 1, y);
-        if (InBounds(x - 1, y)) yield return (x - 1, y);
-        if (InBounds(x, y + 1)) yield return (x, y + 1);
-        if (InBounds(x, y - 1)) yield return (x, y - 1);
+        private readonly CityMap _map;
+        private readonly int _x;
+        private readonly int _y;
+        private int _step;
+
+        internal NeighbourEnumerator(CityMap map, int x, int y)
+        {
+            _map = map;
+            _x = x;
+            _y = y;
+            _step = -1;
+        }
+
+        public (int X, int Y) Current
+        {
+            get
+            {
+                if (_step < 0 || _step > 3)
+                    throw new InvalidOperationException("The enumerator has not been advanced to an element.");
+                switch (_step)
+                {
+                    case 0: return (_x + 1, _y);
+                    case 1: return (_x - 1, _y);
+                    case 2: return (_x, _y + 1);
+                    default: return (_x, _y - 1);
+                }
+            }
+        }
+
+        public bool MoveNext()
+        {
+            while (true)
+            {
+                _step++;
+                switch (_step)
+                {
+                    case 0: if (_map.InBounds(_x + 1, _y)) return true; break;
+                    case 1: if (_map.InBounds(_x - 1, _y)) return true; break;
+                    case 2: if (_map.InBounds(_x, _y + 1)) return true; break;
+                    case 3: return _map.InBounds(_x, _y - 1);
+                    default: return false;
+                }
+            }
+        }
+
+        public NeighbourEnumerator GetEnumerator() => this;
     }
 }
