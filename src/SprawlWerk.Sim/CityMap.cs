@@ -34,7 +34,7 @@ public sealed class CityMap
     public NeighbourEnumerator Neighbours(int x, int y) => new(this, x, y);
 
     /// <summary>Allocation-free enumeration of a tile's on-map edge neighbours.</summary>
-    public struct NeighbourEnumerator : IEnumerable<(int X, int Y)>
+    public struct NeighbourEnumerator
     {
         private readonly CityMap _map;
         private readonly int _x;
